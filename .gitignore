@@ -17,3 +17,4 @@ results/user_study/key.json
 .pytest_cache/
 results/eval/summaries_*.json
 results/eval/*.log
+data/space/emb_cache/
