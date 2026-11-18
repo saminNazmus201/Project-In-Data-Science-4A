@@ -18,3 +18,7 @@ results/user_study/key.json
 results/eval/summaries_*.json
 results/eval/*.log
 data/space/emb_cache/
+data/master_pools/
+docs/report/*.aux
+docs/report/*.log
+docs/report/*.out
