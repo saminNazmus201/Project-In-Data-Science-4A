@@ -380,9 +380,6 @@ JS distance measures how closely selected sentiment proportions match the retrie
 \item Scope: we now have ASQA, SPACE and Yelp. Is it fine to focus the final experiments on SPACE and Yelp and keep ASQA as a side experiment?
 \end{enumerate}
 
-\subsection{Next steps}
-Use the penalty $K/k$ as the proposed method and confirm it with $\lambda$ fixed in advance, generate answers with a larger model (Qwen2.5-3B) for all cases and evaluate faithfulness and citations, run the user study (5 to 10 evaluators), and add the Random baseline and tests to ASQA.
-
 \begin{mdframed}[linewidth=0pt,leftline=true,innerleftmargin=12pt,backgroundcolor=gray!12,leftmargin=0pt,rightmargin=0pt,skipabove=10pt,innertopmargin=8pt,innerbottommargin=8pt,linecolor=black,leftline=true,linewidth=3pt,topline=false,bottomline=false,rightline=false]
 \noindent\textbf{Bottom line:} Top-K gives the strongest relevance and MMR the strongest diversity. Proportional with the current formula is not better than random selection on the sentiment mix, with any $\lambda$, embedding model or reranker. The cause is that the penalty on $p_R$ is to weak when $K > k$. With the penalty scaled by $K/k$ Proportional becomes significantly better than Random and Top-K on the SPACE aspect queries (at $\lambda = 0.75$) and on Yelp. This needs the supervisor's view and a confirmation on generated answers before we can claim that proportional selection improves trustworthy RAG.
 \end{mdframed}
