@@ -1,0 +1,390 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[a4paper,margin=2.5cm,bottom=2.8cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{float}
+\setlength{\tabcolsep}{4pt}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{mdframed}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1.2em}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{}{0em}{}
+\titlespacing*{\section}{0pt}{14pt}{5pt}
+\titlespacing*{\subsection}{0pt}{9pt}{3pt}
+\captionsetup{font=small,labelfont=bf,justification=raggedright,singlelinecheck=false,skip=5pt}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\fancyfoot[L]{\small\color{gray}Proportional Evidence Selection for RAG \textbar{} Research progress report}
+\fancyfoot[R]{\small\color{gray}Page \thepage}
+\newcommand{\up}{\,$\uparrow$}
+\newcommand{\down}{\,$\downarrow$}
+\newcommand{\hd}[1]{\textcolor{white}{\textbf{#1}}}
+\newcommand{\interp}{\par\medskip\noindent\textbf{Interpretation:} }
+\renewcommand{\arraystretch}{1.15}
+\setlist{nosep,leftmargin=1.4em}
+
+\begin{document}
+\thispagestyle{fancy}
+\begin{center}
+{\LARGE\bfseries Proportional Evidence Selection for RAG}\\[6pt]
+{\color{gray}Experimental progress across ASQA, SPACE and Yelp \textbar{} 18 November 2026}\\[3pt]
+{\small\color{gray}Group 4A: MD Nazmus Sadat Samin, Yifan Deng, William Degr\'er}
+\end{center}
+\vspace{2pt}\hrule height 1pt\vspace{8pt}
+
+\noindent{\small Sections 1 to 3 are written by Nazmus (experiments and text) and checked by William. Sections 4 to 7 are written by William (statistical evaluation and the new experiments). The Yelp and SPACE sentence pools in Section 7 are built by Yifan.}
+
+\section{Research objective and work completed}
+This project investigates whether a proportionality-inspired selector can choose a small, representative set of evidence for retrieval-augmented generation (RAG), balancing query relevance and redundancy. We compare \textbf{Top-K}, \textbf{Maximal Marginal Relevance (MMR)}, and an adapted \textbf{Proportional} method. The work progressed from a text-based ASQA experiment to hotel-review experiments on SPACE, including predefined aspect queries and a user-defined natural-language query, and now also restaurant reviews from Yelp.
+
+\subsection{Completed pipeline and experiments}
+For \textbf{ASQA}, we prepared a 50-question evaluation subset and a Wikipedia corpus with 1,948 saved pages. The corpus was divided into 44,408 chunks (250 tokens, 50-token overlap), embedded using \textit{sentence-transformers/all-MiniLM-L6-v2} (384 dimensions), and indexed in ChromaDB. The three selection methods were compared using retrieval-level metrics.
+
+For \textbf{SPACE}, we prepared 5,000 reviews from 50 hotels, embedded the review texts, and built a ChromaDB collection. The original aspect-query experiment evaluated cleanliness and service across 50 hotels (100 hotel-aspect cases). Each method received the same pool of up to 20 candidate reviews and selected five. A further user-defined experiment used Hilton Miami Downtown and a breakfast-focused query; 20 candidates were retrieved and five selected by each method.
+
+\section{Adapting the proportionality method}
+The reference paper, \textit{Proportionality in Spatial Keyword Search} (Kalamatianos, Fakas \& Mamoulis, SIGMOD 2021), defines contextual proportionality through similarity between retrieved objects' contexts. It rewards similarity to the overall candidate set while penalizing similarity to items already selected. The paper uses Jaccard similarity between explicit sets of contextual elements.
+
+\subsection{Why semantic similarity instead of Jaccard?}
+Our SPACE objects are free-form review texts, not structured records with reliable sets of tags, keywords, or graph entities. Jaccard would require converting each review into a discrete token/entity set and is sensitive to exact overlap; semantically similar paraphrases may have little lexical overlap. We instead encode each review with \textit{all-MiniLM-L6-v2} and calculate cosine similarity between dense embeddings. This is a practical way to compare meaning across different wording. It is a domain adaptation of the contextual-similarity component, not an assertion that cosine similarity is identical to Jaccard.
+
+\subsection{Implemented scoring variant}
+For candidate review $i$, $p_S(i)$ is its summed semantic similarity to other candidates, and $p_R(i)$ is its summed similarity to reviews already selected. The implemented greedy score is:
+\[
+H(i) \;=\; (1-\lambda)\,(K-k)\,r(i) \;+\; \lambda\,\bigl[\,p_S(i) - 2\,p_R(i)\,\bigr]
+\]
+Here, $r(i)$ is retrieval relevance, $K$ is candidate-pool size, $k$ is final selection size, and $\lambda = 0.5$ in the SPACE runs.
+
+\textit{Correction (William):} the earlier version of this report called the coefficient 2 a heuristic. It is not. The objective in the paper is $HPF(R) = (1-\lambda)(K-k)\sum_{i\in R} r(i) + \lambda \sum_{i\in R}\bigl(p_S(i) - p_R(i)\bigr)$ (Eq. 10). When a review $x$ is added to $R$ the sum of $p_R$ grows two times with $\sum_{j\in R} s(x,j)$, one time for $x$ itself and one time for the reviews that already is in $R$. So $H(x)$ above is the exact marginal gain $HPF(R\cup\{x\}) - HPF(R)$, and our greedy selection maximizes the objective of the paper step by step. We have a unit test that checks this. Two things still differ from the paper: IAdU picks the first object on relevance only (Eq. 17) while our code uses $H(i)$ also for the first pick, and we use cosine instead of Jaccard. The problem we found with the formula is another one, see Section 5.
+
+\section{Experimental results}
+\subsection{A. ASQA: 50 questions with Wikipedia evidence}
+Five chunks were selected per question. Mean relevance is query-to-selected-chunk cosine similarity; redundancy is mean pairwise cosine similarity among selected chunks (lower is better); unique articles counts distinct Wikipedia titles.
+
+\begin{table}[H]
+\caption{ASQA retrieval-level comparison over 50 questions.}
+\rowcolors{2}{white}{gray!12}
+\begin{tabularx}{\textwidth}{lCCC}
+\toprule
+\rowcolor{black}\hd{Method} & \hd{Mean relevance\up} & \hd{Mean redundancy\down} & \hd{Unique articles\up}\\
+\midrule
+Top-K & \textbf{0.6019} & 0.6253 & 2.44\\
+MMR & 0.5523 & \textbf{0.4523} & \textbf{3.76}\\
+Proportional & 0.5978 & 0.6295 & 2.52\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\interp Top-K achieved the highest relevance, with Proportional close behind (0.5978 vs. 0.6019). MMR reduced redundancy and retrieved evidence from the largest number of distinct articles. Proportional did not improve redundancy or article coverage. \textit{Note (William):} the recorded Top-K run retrieved five chunks directly while MMR and Proportional selected five from 20 candidates. This is not a fairness problem, the top 5 of a top 20 list ranked by the same score is the same five chunks. ASQA has no Random baseline and no significance tests yet.
+
+\subsection{B. SPACE: predefined aspect-query experiment}
+This experiment covers 100 cases (50 hotels $\times$ 2 aspects). Each aspect was retrieved with a fixed query: \textit{``hotel room cleanliness and bathroom hygiene''} for cleanliness and \textit{``hotel staff service friendliness and responsiveness''} for service. Up to 20 candidate reviews were retrieved per hotel and aspect (filtered by hotel ID), and the same pool was passed to all three methods, each selecting five. JS distance is the Jensen-Shannon distance between the sentiment mix of the five selected reviews and that of the candidate pool. Sentiment labels are derived from overall ratings: 4-5 positive, 3 neutral, 1-2 negative. Semantic diversity is the mean pairwise cosine distance among the selected reviews. Best value per metric is shown in bold.
+
+\begin{table}[H]
+\caption{SPACE aspect queries, averaged over all 100 hotel-aspect cases.}
+\rowcolors{2}{white}{gray!12}
+\begin{tabularx}{\textwidth}{lCCC}
+\toprule
+\rowcolor{black}\hd{Method} & \hd{JS distance\down} & \hd{Avg. relevance\up} & \hd{Semantic diversity\up}\\
+\midrule
+Top-K & 0.2492 & \textbf{0.5393} & 0.4002\\
+MMR & 0.2517 & 0.5137 & \textbf{0.4890}\\
+Proportional & \textbf{0.2308} & 0.5286 & 0.3539\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{SPACE results broken down by aspect (50 hotels per aspect). Bold marks the best value within each aspect.}
+\begin{tabularx}{\textwidth}{llCCC}
+\toprule
+\rowcolor{black}\hd{Aspect} & \hd{Method} & \hd{JS distance\down} & \hd{Avg. relevance\up} & \hd{Semantic diversity\up}\\
+\midrule
+ & Top-K & 0.2731 & \textbf{0.5557} & 0.3913\\
+Cleanliness & MMR & 0.2861 & 0.5267 & \textbf{0.4857}\\
+ & Proportional & \textbf{0.2417} & 0.5459 & 0.3527\\
+\midrule
+ & Top-K & 0.2254 & \textbf{0.5230} & 0.4091\\
+Service & MMR & \textbf{0.2173} & 0.5008 & \textbf{0.4924}\\
+ & Proportional & 0.2199 & 0.5114 & 0.3552\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\interp Proportional has the lowest mean JS distance over the 100 cases, Top-K the highest relevance and MMR the highest diversity. For service, MMR was slightly better than Proportional on JS distance (0.2173 vs. 0.2199). \textit{Correction (William):} the earlier version said that Proportional produced the sentiment mix closest to the candidate pool. The differences in JS distance is not statistically significant and Proportional is not better than a random selection, see Section 4.
+
+\subsection{C. SPACE: user-defined query experiment}
+\noindent\textbf{Hotel:} Hilton Miami Downtown. \textbf{User query:} \textit{``I want to find reviews about breakfast quality and food variety.''} Twenty candidate reviews were retrieved, and each method selected five from the same pool.
+
+\begin{table}[H]
+\caption{SPACE user-defined query, single hotel-query case.}
+\rowcolors{2}{white}{gray!12}
+\begin{tabularx}{\textwidth}{lCCC}
+\toprule
+\rowcolor{black}\hd{Method} & \hd{JS distance\down} & \hd{Avg. relevance\up} & \hd{Semantic diversity\up}\\
+\midrule
+Top-K & \textbf{0.1758} & \textbf{0.3427} & 0.4357\\
+MMR & 0.2889 & 0.3355 & \textbf{0.4648}\\
+Proportional & 0.1946 & 0.3262 & 0.3841\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\interp Top-K achieved the lowest JS distance and highest relevance. MMR achieved the highest semantic diversity. Proportional ranked between Top-K and MMR on JS distance but had the lowest relevance and diversity in this single case. Qualitative inspection found that MMR and Proportional each selected a breakfast-focused review not selected by every other method, but one query cannot establish a general advantage. \textit{Check (William):} I ran this case again with own code and got exactly the same numbers. To get more then one case I ran the same query on all 50 hotels, see Table~\ref{tab:uq}.
+
+\begin{table}[H]
+\caption{The breakfast query on all 50 hotels (William). Minority lost is the share of cases where the pool has a neutral or negative review but none is selected. $p$ is a paired Wilcoxon test of the JS distance against Random.}
+\label{tab:uq}
+\rowcolors{2}{white}{gray!12}
+\begin{tabularx}{\textwidth}{lCCCCC}
+\toprule
+\rowcolor{black}\hd{Method} & \hd{JS\down} & \hd{Minority lost\down} & \hd{Relevance\up} & \hd{Diversity\up} & \hd{$p$ vs Random}\\
+\midrule
+Top-K & 0.167 & 0.525 & \textbf{0.354} & 0.389 & 0.64\\
+MMR & 0.193 & \textbf{0.300} & 0.330 & \textbf{0.494} & 0.02\\
+Proportional & \textbf{0.161} & 0.550 & 0.343 & 0.335 & 0.55\\
+Random & 0.170 & 0.431 & 0.297 & 0.393 & -\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent With 50 hotels the picture is the same as for the aspect queries: no method is significantly closer to the pool than Random, and MMR is further away ($p = 0.02$ before correction) because it picks to many negative reviews.
+
+\section{Statistical evaluation with a Random baseline (William)}
+I ran the whole SPACE pipeline again from the raw data. The cleanliness numbers is identical to Table 3 and service differ with at most 0.003. Own implementations of the three selectors pick the same five reviews as the pipeline in 100 of 100 cases, and there is 26 unit tests for the selectors and the metrics.
+
+Then I added a \textbf{Random} baseline (the expected value of 500 random draws of five reviews per case), the best JS distance that any five reviews can reach (\textbf{Oracle}), 95\% bootstrap confidence intervals and paired Wilcoxon tests with Holm correction. Two new metrics: \textbf{minority lost} (the pool has a neutral or negative review but the selection has none) and \textbf{positive bias} (share of positive reviews in the selection minus the share in the pool).
+
+\begin{table}[H]
+\caption{SPACE aspect queries with Random baseline, 100 cases. Mean [95\% CI].}
+\rowcolors{2}{white}{gray!12}
+\small
+\begin{tabularx}{\textwidth}{lcCCCC}
+\toprule
+\rowcolor{black}\hd{Method} & \hd{JS\down} & \hd{Minority lost\down} & \hd{Pos. bias} & \hd{Relevance\up} & \hd{Diversity\up}\\
+\midrule
+Top-K & 0.249 [0.225, 0.273] & 0.173 & $-0.091$ & 0.539 & 0.400\\
+MMR & 0.253 [0.228, 0.279] & 0.092 & $-0.137$ & 0.514 & 0.490\\
+Proportional & 0.230 [0.209, 0.252] & 0.235 & $+0.007$ & 0.529 & 0.354\\
+Random & 0.232 [0.222, 0.242] & 0.222 & $+0.001$ & 0.479 & 0.409\\
+Oracle (best possible JS) & 0.113 [0.101, 0.124] & - & - & - & -\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent What this shows:
+\begin{itemize}
+\item \textbf{Proportional is not better than Random on the sentiment mix.} The difference in JS distance is $-0.002$ [$-0.020$, $+0.017$], $p = 0.61$. Against Top-K it is $-0.019$ [$-0.044$, $+0.004$], $p = 0.17$. So the lowest JS in Table 2 is inside the noise.
+\item \textbf{What Proportional does is to remove a negative skew.} Top-K and MMR selects 9 and 14 percentage points to few positive reviews compared to the pool (both $p < 0.001$), probably because complaints match the query wording stronger. Proportional has no such skew.
+\item \textbf{Proportional is the least diverse method,} lower than Random (0.354 vs 0.409, $p < 0.001$). It prefers reviews that is similar to many other reviews.
+\item There is a lot of room: the best possible JS is 0.113.
+\end{itemize}
+
+\subsection{Lambda tuning}
+Table~\ref{tab:lambda} shows the proportional method for $\lambda$ from 0 to 1 with the current formula. $\lambda = 0$ is the same as Top-K.
+
+\begin{table}[H]
+\caption{Lambda tuning on the 100 SPACE aspect cases (cosine similarity, penalty $2\,p_R$). $p$ is the paired test of the JS distance against Random.}
+\label{tab:lambda}
+\rowcolors{2}{white}{gray!12}
+\small
+\begin{tabularx}{\textwidth}{lCCCCCC}
+\toprule
+\rowcolor{black}\hd{$\lambda$} & \hd{JS\down} & \hd{Minority lost\down} & \hd{Pos. bias} & \hd{Relevance\up} & \hd{Diversity\up} & \hd{$p$ vs Random}\\
+\midrule
+0.0 (= Top-K) & 0.249 & \textbf{0.173} & $-0.091$ & \textbf{0.539} & \textbf{0.400} & 0.43\\
+0.1 & 0.241 & 0.184 & $-0.075$ & \textbf{0.539} & 0.394 & 0.99\\
+0.2 & 0.246 & 0.214 & $-0.049$ & 0.538 & 0.385 & 0.52\\
+0.3 & 0.244 & 0.255 & $-0.023$ & 0.536 & 0.376 & 0.66\\
+0.4 & 0.237 & 0.235 & $-0.007$ & 0.533 & 0.366 & 0.70\\
+0.5 (current) & 0.230 & 0.235 & $+0.007$ & 0.529 & 0.354 & 0.61\\
+0.6 & 0.238 & 0.255 & $+0.023$ & 0.522 & 0.341 & 0.75\\
+0.7 & 0.230 & 0.286 & $+0.047$ & 0.514 & 0.330 & 0.70\\
+0.8 & 0.232 & 0.306 & $+0.075$ & 0.502 & 0.321 & 0.65\\
+0.9 & \textbf{0.229} & 0.316 & $+0.083$ & 0.493 & 0.315 & 0.40\\
+1.0 & 0.242 & 0.357 & $+0.103$ & 0.485 & 0.311 & 0.64\\
+\midrule
+Random & 0.232 & 0.222 & $+0.001$ & 0.479 & 0.409 & -\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent \textbf{Result:} no value of $\lambda$ makes Proportional better than Random on the JS distance (all $p \geq 0.40$). A higher $\lambda$ lowers the relevance and the diversity, loses the minority opinion more often (17\% at $\lambda = 0$ to 36\% at $\lambda = 1$) and moves the selection from to few to to many positive reviews. So $\lambda$ is not the problem. I also tested the first pick on relevance only as in IAdU, it gives almost the same numbers at $\lambda = 0.5$ (JS 0.232).
+
+\section{An issue with the adopted formula and a possible fix (William)}
+\subsection{The penalty is to weak when K is larger than k}
+$p_S(i)$ is a sum over the whole pool ($K - 1 = 19$ terms) but $p_R(i)$ is a sum over the selected set (at most $k - 1 = 4$ terms). So the reward for being typical is always much bigger than the penalty for being redundant. A simple example shows what happens. Assume the similarity is perfect for opinions, 1 for two reviews with the same opinion and 0 otherwise, and that the pool has 16 positive and 4 negative reviews. For a positive review $p_S = 15$ and for a negative $p_S = 3$. After $n$ positive reviews is selected the score of the next positive is $15 - 2n$ and of a negative it is 3. The positive wins as long as $15 - 2n > 3$, so all five picks are positive and the 20\% minority is never represented.
+
+In general, with a penalty $c \cdot p_R$ the greedy selection balances two groups with pool shares $a$ and $b$ when their number of selected reviews differ with $(a-b)K/c$. A proportional selection needs the difference $(a-b)k$. This gives
+\[
+c = K/k \qquad\text{and the score}\qquad H_c(i) = (1-\lambda)(K-k)\,r(i) + \lambda\Bigl[\,p_S(i) - \tfrac{K}{k}\,p_R(i)\Bigr].
+\]
+With $K = 20$ and $k = 5$ this is $c = 4$ instead of 2. In the example the scores for the positive reviews become 15, 11, 7, 3, so after three positive the negative review gets its place.
+
+\subsection{An easier way to read the formula}
+Dividing with $K$ does not change which review that is picked. Then the score can be read as relevance plus ``how typical is the review in the pool'' minus ``how much of it is already selected'':
+\[
+\tfrac{1}{K}H_c(i) = (1-\lambda)\tfrac{K-k}{K}\,r(i) + \lambda\Bigl[\underbrace{\tfrac{1}{K}\,p_S(i)}_{\text{avg. similarity to the pool}} - \underbrace{\tfrac{1}{k}\,p_R(i)}_{\text{similarity to the selected, per slot}}\Bigr].
+\]
+In this form both terms in the bracket is on the same scale, which the original form with $2\,p_R$ is not.
+
+\subsection{Test of the penalty and of an opinion signal}
+Table~\ref{tab:penalty} tests the penalty $K/k$ and also three similarities: cosine as now, a \textbf{predicted opinion} similarity ($1 - |s_i - s_j|/4$ where $s$ is the number of stars a sentiment model predicts from the review text, correlation 0.79 with the real rating) and the same with the \textbf{real rating}. The last one can not be used as a method because the rating is our evaluation label, it is only there to show what the formula can do when the context contains the opinion.
+
+\begin{table}[H]
+\caption{Penalty and opinion signal on the 100 SPACE aspect cases. $p$ is the paired test of the JS distance against Random, Holm corrected over all 26 tested variants.}
+\label{tab:penalty}
+\rowcolors{2}{white}{gray!12}
+\small
+\begin{tabularx}{\textwidth}{llCCCCCC}
+\toprule
+\rowcolor{black}\hd{Similarity} & \hd{Penalty, $\lambda$} & \hd{JS\down} & \hd{Min. lost\down} & \hd{Pos. bias} & \hd{Relev.\up} & \hd{Divers.\up} & \hd{$p$}\\
+\midrule
+Cosine (current) & $2$, 0.5 & 0.230 & 0.235 & $+0.007$ & 0.529 & 0.354 & 1\\
+Cosine & $K/k$, 0.5 & 0.226 & 0.184 & $-0.027$ & 0.532 & 0.386 & 1\\
+Cosine & $K/k$, 0.75 & \textbf{0.200} & 0.184 & $-0.001$ & 0.516 & 0.374 & \textbf{0.008}\\
+Cosine & $K/k$, 1.0 & \textbf{0.197} & 0.235 & $+0.041$ & 0.489 & 0.369 & \textbf{0.006}\\
+Predicted opinion & $2$, 0.5 & 0.234 & 0.286 & $+0.039$ & 0.529 & 0.385 & 1\\
+Predicted opinion & $K/k$, 0.5 & \textbf{0.202} & 0.173 & $-0.023$ & 0.535 & 0.399 & \textbf{0.014}\\
+Predicted opinion & $K/k$, 0.75 & \textbf{0.202} & 0.163 & $-0.021$ & 0.531 & 0.396 & \textbf{0.022}\\
+Cosine + pred. opinion & $K/k$, 0.75 & 0.207 & 0.153 & $-0.011$ & 0.520 & 0.378 & 0.074\\
+\midrule
+Real rating (upper bound) & $2$, 0.5 & 0.254 & 0.449 & $+0.081$ & 0.528 & 0.384 & 0.13\\
+Real rating (upper bound) & $K/k$, 0.5 & 0.164 & 0.173 & $-0.005$ & 0.534 & 0.395 & $<0.001$\\
+\midrule
+Top-K & & 0.249 & 0.173 & $-0.091$ & 0.539 & 0.400 & 1\\
+Random & & 0.232 & 0.222 & $+0.001$ & 0.479 & 0.409 & -\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent What this shows:
+\begin{itemize}
+\item \textbf{With the penalty $K/k$ the method is for the first time significantly better than Random} (JS 0.200 at $\lambda = 0.75$, Holm $p = 0.008$) and than Top-K ($p < 0.001$), with no bias and without losing the minority more often.
+\item \textbf{With the penalty 2 not even the real rating helps.} The upper bound row with penalty 2 is worse than Random and loses the minority in 45\% of the cases, exactly as the example above says. With $K/k$ the same row goes to 0.164. So the weak penalty is the main problem, more than the cosine similarity.
+\item \textbf{A predicted opinion signal works} when the penalty is $K/k$: JS 0.202 already at $\lambda = 0.5$ and the relevance stays almost at the Top-K level (0.535 vs 0.539).
+\end{itemize}
+A limitation is that $\lambda$ and the penalty were picked on the same 100 cases. Therefore the fixed setting is tested on other data in Section 7.
+
+\section{Embedding models and reranking (William)}
+\subsection{Six embedding models}
+The whole selection was run with six embedding models for the retrieval (the similarity in the selection uses the same model), see Table~\ref{tab:emb}.
+
+\begin{table}[!htb]
+\caption{Embedding models, 100 SPACE aspect cases, current formula.\label{tab:emb} ``Cut'' is the share of reviews that is longer than the model can read. $p$ is Proportional against Random on JS (Holm).}
+\rowcolors{2}{white}{gray!12}
+\small
+\begin{tabularx}{\textwidth}{Xcccccccc}
+\toprule
+\rowcolor{black} & & \hd{Pool} & \multicolumn{4}{c}{\hd{JS distance\down}} & \hd{Min. lost} & \\
+\rowcolor{black}\hd{Model} & \hd{Cut} & \hd{pos.} & \hd{Top-K} & \hd{MMR} & \hd{Prop.} & \hd{Random} & \hd{Prop. / Rand.} & \hd{$p$}\\
+\midrule
+all-MiniLM-L6-v2 (current) & 18.7\% & 0.70 & 0.249 & 0.256 & 0.230 & 0.232 & 0.24 / 0.22 & 0.58\\
+all-mpnet-base-v2 & 2.6\% & 0.57 & 0.250 & 0.233 & 0.225 & 0.241 & 0.09 / 0.12 & 0.29\\
+bge-small-en-v1.5 & 0\% & 0.77 & 0.208 & 0.221 & 0.204 & 0.208 & 0.40 / 0.33 & 1\\
+bge-base-en-v1.5 & 0\% & 0.79 & 0.225 & 0.216 & 0.220 & 0.211 & 0.52 / 0.32 & 0.67\\
+e5-base-v2 & 0\% & 0.79 & 0.230 & 0.221 & 0.218 & 0.216 & 0.47 / 0.33 & 0.95\\
+gte-base & 0\% & 0.76 & 0.237 & 0.228 & 0.237 & 0.224 & 0.43 / 0.29 & 0.34\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent \textbf{Result:} a better embedding model does not make the current formula better than Random (all $p \geq 0.29$). The model changes the pool a lot, only around half of the 20 candidates is the same as with MiniLM, and the newer models retrieve more positive pools. With them the negative skew of Top-K almost disappears and Proportional instead loses the minority more often than Random. The models with 512 tokens cut no reviews (MiniLM cuts 18.7\%), so bge-small or mpnet is a better default retriever. We have no relevance labels, so this does not tell which model that retrieves the most relevant reviews.
+
+\subsection{Reranking}
+A cross-encoder (\textit{ms-marco-MiniLM-L-6-v2}) reranked the top 50 reviews from MiniLM and the top 20 became the candidate pool. The relevance $r(i)$ is then the reranker score, min-max scaled inside the pool.
+
+\begin{table}[H]
+\caption{Reranking, 100 SPACE aspect cases, JS distance. In the two last rows the relevance is min-max scaled inside the pool.}
+\label{tab:rerank}
+\rowcolors{2}{white}{gray!12}
+\small
+\begin{tabularx}{\textwidth}{lCCCCcC}
+\toprule
+\rowcolor{black}\hd{Configuration} & \hd{Top-K} & \hd{MMR} & \hd{Prop.} & \hd{Prop. $K/k$} & \hd{Prop. $K/k$, $\lambda$ 0.75} & \hd{Random}\\
+\midrule
+Cosine top 20 (current) & 0.249 & 0.256 & 0.230 & 0.223 & \textbf{0.200} & 0.232\\
+Cosine top 20, scaled relevance & 0.249 & 0.245 & 0.244 & 0.242 & 0.234 & 0.232\\
+Reranked top 20, scaled relevance & 0.215 & 0.214 & 0.212 & 0.209 & 0.206 & 0.216\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent \textbf{Result:} reranking changes the pool (57\% overlap with the cosine top 20) and the reranked pools has less negative skew, but on the reranked pools no method is significantly different from Random on the sentiment mix (all $p \geq 0.2$). Bold marks a significant difference to Random, which only the penalty $K/k$ with $\lambda = 0.75$ on the current pools has. The table also shows a scale problem: when $r(i)$ is min-max scaled to 0..1 the relevance term $(1-\lambda)(K-k)\,r(i)$ gets so large that all methods becomes almost the same as Top-K. The balance between relevance and proportionality depends on the scale of $r$, which is something to fix if we change retriever.
+
+\section{Sentence pools for SPACE (7 aspects) and Yelp (William, pools by Yifan)}
+To test the new penalty on data that was not used to pick it, I used the pools Yifan built earlier: 20 review \textit{sentences} per query retrieved with bge-base, where each sentence has the rating of its review. SPACE has 350 queries (50 hotels $\times$ general and 6 aspects) and Yelp has 500 queries on restaurants. Sentences is short so nothing is cut. The result is in Table~\ref{tab:pools}.
+
+\begin{table}[!htb]
+\caption{Sentence pools, $k = 5$ of 20. Mean over the queries, $p$ is the paired test of the JS distance against Random (Holm).}
+\label{tab:pools}
+\rowcolors{2}{white}{gray!12}
+\small
+\begin{tabularx}{\textwidth}{llCCCCCC}
+\toprule
+\rowcolor{black}\hd{Data} & \hd{Method} & \hd{JS\down} & \hd{Min. lost\down} & \hd{Pos. bias} & \hd{Relev.\up} & \hd{Divers.\up} & \hd{$p$}\\
+\midrule
+SPACE (350) & Top-K & 0.194 & 0.391 & $+0.008$ & 0.635 & 0.256 & 1\\
+ & MMR & 0.194 & 0.220 & $-0.062$ & 0.615 & 0.361 & 1\\
+ & Proportional (current) & 0.202 & 0.520 & $+0.047$ & 0.630 & 0.220 & 0.34\\
+ & Proportional $K/k$ & 0.190 & 0.418 & $+0.018$ & 0.631 & 0.257 & 1\\
+ & Proportional $K/k$, $\lambda$ 0.75 & 0.185 & 0.395 & $+0.022$ & 0.625 & 0.260 & 0.48\\
+ & Random & 0.191 & 0.380 & $0.000$ & 0.606 & 0.295 & -\\
+\midrule
+Yelp (500) & Top-K & 0.240 & 0.154 & $-0.008$ & 0.556 & 0.367 & 1\\
+ & MMR & 0.222 & 0.069 & $-0.074$ & 0.537 & 0.459 & \textbf{$<$0.001}\\
+ & Proportional (current) & 0.241 & 0.204 & $+0.032$ & 0.549 & 0.331 & 1\\
+ & Proportional $K/k$ & 0.226 & 0.136 & $-0.001$ & 0.550 & 0.375 & \textbf{0.004}\\
+ & Proportional $K/k$, $\lambda$ 0.75 & 0.220 & 0.154 & $+0.009$ & 0.542 & 0.373 & \textbf{$<$0.001}\\
+ & Random & 0.240 & 0.166 & $0.000$ & 0.525 & 0.395 & -\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent What Table~\ref{tab:pools} shows:
+\begin{itemize}
+\item \textbf{Yelp:} the current formula is the same as Random on JS and loses the minority more often. With the penalty $K/k$ it is significantly better than Random and Top-K (JS 0.220 at $\lambda = 0.75$ against 0.240, $p < 0.001$ and $p = 0.008$), has no bias and keeps the relevance. MMR is equally close to the pool on JS (0.222, also significant against Random) but it selects to many negative sentences (bias $-0.07$) while Proportional with $K/k$ has almost no bias.
+\item \textbf{SPACE sentences:} the pools is 84\% positive and no method is significantly different from Random on JS. The current formula is the worst on minority lost (52\% against 38\% for Random), the penalty $K/k$ removes this.
+\item So the penalty $K/k$ never hurts and helps clearly on Yelp where the opinions is more mixed (65\% positive).
+\end{itemize}
+
+\section{Overall comparison and conclusion}
+Across the experiments, \textbf{Top-K is the most consistent method for retrieval relevance} and \textbf{MMR is the most consistent method for diversification}, but both of them selects to many negative reviews compared to the pool. \textbf{Proportional with the current formula has not demonstrated an advantage}: on the sentiment mix it is not better than a random selection in any of our experiments (SPACE aspect queries, the user-defined query, six embedding models, reranking, SPACE sentence pools and Yelp), no value of $\lambda$ changes this, and it is the least diverse method.
+
+The reason seems to be the formula more than the embedding model. The reward $p_S$ is summed over the whole pool and the penalty $p_R$ only over the selected reviews, so the majority always wins when $K$ is several times larger than $k$. \textbf{Scaling the penalty with $K/k$ gives the first significant improvements over Random and Top-K} (SPACE aspect queries at $\lambda = 0.75$, and Yelp), and with it a predicted opinion signal in the similarity also works.
+
+\subsection{Evaluation caveats}
+JS distance measures how closely selected sentiment proportions match the retrieved candidate pool; it is not ground-truth sentiment accuracy. Overall ratings are not aspect-level sentiment labels. Relevance is an embedding/retrieval-score proxy, and semantic diversity does not guarantee useful aspect coverage. The penalty $K/k$ and $\lambda = 0.75$ were found on the SPACE aspect cases, the Yelp result is the only one on fully separate data. On generated answers we only have a pilot (a 1.5B model on CPU, 87 cases) with no significant differences in faithfulness; these results therefore do not prove improved RAG trustworthiness.
+
+\subsection{Questions to the supervisor}
+\begin{enumerate}
+\item Is it reasonable to scale the penalty with $K/k$, or have we misunderstood how $p_S$ and $p_R$ should be balanced when $K$ is much larger than $k$?
+\item Should we follow IAdU and pick the first object on relevance only?
+\item Is a predicted opinion signal in the contextual similarity an acceptable adaptation of the context, or should the context stay purely semantic?
+\item Scope: we now have ASQA, SPACE and Yelp. Is it fine to focus the final experiments on SPACE and Yelp and keep ASQA as a side experiment?
+\end{enumerate}
+
+\subsection{Next steps}
+Use the penalty $K/k$ as the proposed method and confirm it with $\lambda$ fixed in advance, generate answers with a larger model (Qwen2.5-3B) for all cases and evaluate faithfulness and citations, run the user study (5 to 10 evaluators), and add the Random baseline and tests to ASQA.
+
+\begin{mdframed}[linewidth=0pt,leftline=true,innerleftmargin=12pt,backgroundcolor=gray!12,leftmargin=0pt,rightmargin=0pt,skipabove=10pt,innertopmargin=8pt,innerbottommargin=8pt,linecolor=black,leftline=true,linewidth=3pt,topline=false,bottomline=false,rightline=false]
+\noindent\textbf{Bottom line:} Top-K gives the strongest relevance and MMR the strongest diversity. Proportional with the current formula is not better than random selection on the sentiment mix, with any $\lambda$, embedding model or reranker. The cause is that the penalty on $p_R$ is to weak when $K > k$. With the penalty scaled by $K/k$ Proportional becomes significantly better than Random and Top-K on the SPACE aspect queries (at $\lambda = 0.75$) and on Yelp. This needs the supervisor's view and a confirmation on generated answers before we can claim that proportional selection improves trustworthy RAG.
+\end{mdframed}
+
+\end{document}

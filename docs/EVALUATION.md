@@ -84,3 +84,17 @@ python -m src.eval.analyze_user_study --key results/user_study/key.json --answer
 10 hotel-aspect cases (5 cleanliness, 5 service, different hotels). Top-K, MMR and Proportional is shown as
 A/B/C in random order for every case and gets a score 1-10 for representativeness, informativeness and trust.
 Analysis: mean with bootstrap CI, Friedman test and Wilcoxon with Holm correction (Proportional vs the other ones).
+
+## 6. More experiments (lambda, penalty, opinion signal, embeddings, reranking, Yelp)
+
+```bash
+python -m src.eval.compare_embeddings      # results/embeddings/report.md, 6 embedding models
+python -m src.eval.improve_proportional    # results/improve/report.md, lambda table, penalty K/k, opinion signal, user query
+python -m src.eval.rerank                  # results/rerank/report.md, cross encoder reranking
+mkdir -p data/master_pools
+git show origin/master:pools/space_k20.json > data/master_pools/space_k20.json
+git show origin/master:pools/yelp_k20.json > data/master_pools/yelp_k20.json
+python -m src.eval.eval_sentence_pools     # results/sentence_pools/report.md, SPACE 350 queries and Yelp 500 queries
+```
+
+The report to the supervisor is in `docs/report/work_so_far.tex` (build with `pdflatex work_so_far.tex` two times).
