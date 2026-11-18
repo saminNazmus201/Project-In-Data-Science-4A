@@ -188,3 +188,26 @@ def test_minority_lost():
     if len(pos) == 5 and len(other) > 0:
         assert case_metrics(pos, cands, E)["minority_lost"] == 1.0
         assert case_metrics(pos[:4] + other, cands, E)["minority_lost"] == 0.0
+
+
+# 16 positive and 4 negative, similarity 1 for same opinion and 0 otherwise, no relevance
+def opinion_pool():
+    labels = [1] * 16 + [0] * 4
+    sim = np.zeros((20, 20))
+    for i in range(20):
+        for j in range(20):
+            if labels[i] == labels[j]:
+                sim[i][j] = 1.0
+    return labels, sim, [0.0] * 20
+
+
+def test_penalty_2_loses_the_minority():
+    labels, sim, rel = opinion_pool()
+    picked = core.proportional(rel, sim, 5, lam=1.0, penalty=2)
+    assert sum(labels[i] for i in picked) == 5
+
+
+def test_penalty_k_over_k_is_proportional():
+    labels, sim, rel = opinion_pool()
+    picked = core.proportional(rel, sim, 5, lam=1.0, penalty=20 / 5)
+    assert sum(labels[i] for i in picked) == 4
