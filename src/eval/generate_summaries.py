@@ -11,6 +11,7 @@ METHOD_FILES = {
     "Top-K": DATA_DIR + "/space_top_k_results.json",
     "MMR": DATA_DIR + "/space_mmr_results.json",
     "Proportional": DATA_DIR + "/space_proportional_results.json",
+    "Proportional K/k": DATA_DIR + "/space_proportional_kk_results.json",
 }
 CANDIDATES_FILE = DATA_DIR + "/space_retrieved_reviews.json"
 PREPARED_FILE = DATA_DIR + "/space_prepared.json"
@@ -123,6 +124,7 @@ def main():
     model.eval()
 
     results = []
+    new = 0
     t0 = time.time()
     for n, it in enumerate(items):
         if it["id"] in done:
@@ -137,7 +139,8 @@ def main():
         it["output"] = tok.decode(gen[0, enc["input_ids"].shape[1]:], skip_special_tokens=True).strip()
         it["prompt_tokens"] = int(enc["input_ids"].shape[1])
         results.append(it)
-        if (n + 1) % 10 == 0:
+        new += 1
+        if new % 10 == 0:
             save(out, args.model, results + [done[i["id"]] for i in items[n + 1:] if i["id"] in done])
             print("[%d/%d] %.0fs" % (n + 1, len(items), time.time() - t0), flush=True)
     save(out, args.model, results)
