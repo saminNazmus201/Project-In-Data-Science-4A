@@ -45,6 +45,7 @@ python -m src.eval.improve_proportional
 python -m src.eval.compare_embeddings
 python -m src.eval.rerank
 python -m src.eval.eval_sentence_pools
+python -m src.eval.penalty_sweep
 
 # 4. summaries and their evaluation (GPU: notebooks/colab_summaries.ipynb)
 python -m src.eval.generate_summaries --model Qwen/Qwen2.5-1.5B-Instruct
@@ -55,9 +56,11 @@ python -m src.eval.summary_eval --input results/eval/summaries_Qwen2.5-1.5B-Inst
 
 * `results/eval/report.md`: the three original methods against Random with confidence intervals and tests
 * `results/improve/report.md`: lambda, the penalty K/k and the opinion signal
+* `results/improve/penalty_sweep.md`: which penalty is needed for different k
 * `results/embeddings/report.md`, `results/rerank/report.md`: other embedding models and reranking
 * `results/sentence_pools/report.md`: SPACE with 7 aspects and Yelp
 * `results/eval/summary_report_*.md`: the generated summaries
 * `docs/report/work_so_far.pdf`: progress report to the supervisor (18 Nov)
 * `docs/final_report/`: the final report in IEEE format
+* `docs/meeting/meeting_brief.pdf`: brief for the meeting with the supervisor (4 Dec)
 * `docs/DECISIONS.md`: decisions we made and why

@@ -56,7 +56,7 @@ def main():
     rand = pd.read_csv("results/improve/lambda_table.csv")
     rand = rand[rand.variant == "Random"].iloc[0]
 
-    plt.rcParams.update({"font.family": "serif", "font.size": 8, "axes.spines.top": False,
+    plt.rcParams.update({"font.family": "STIXGeneral", "mathtext.fontset": "stix", "font.size": 8, "axes.spines.top": False,
                          "axes.spines.right": False, "axes.edgecolor": "#999999",
                          "xtick.color": "#666666", "ytick.color": "#666666"})
     fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.3))

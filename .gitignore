@@ -27,3 +27,6 @@ docs/final_report/*.log
 docs/final_report/*.out
 docs/final_report/_tmp.*
 results/eval/*.part
+docs/meeting/*.aux
+docs/meeting/*.log
+docs/meeting/*.out

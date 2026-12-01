@@ -99,6 +99,7 @@ mkdir -p data/master_pools
 git show origin/master:pools/space_k20.json > data/master_pools/space_k20.json
 git show origin/master:pools/yelp_k20.json > data/master_pools/yelp_k20.json
 python -m src.eval.eval_sentence_pools     # results/sentence_pools/report.md, SPACE 350 queries and Yelp 500 queries
+python -m src.eval.penalty_sweep           # results/improve/penalty_sweep.md, penalty 1 to 10 for k = 3, 4, 5 and 10
 ```
 
 The report to the supervisor is in `docs/report/work_so_far.tex` (build with `pdflatex work_so_far.tex` two times).
@@ -120,3 +121,12 @@ see the note in section 4.
 
 The user study now compares Top-K, MMR and Proportional K/k (the proposed method).
 For the final numbers run `notebooks/colab_summaries.ipynb` on a GPU, it uses Qwen2.5-3B.
+
+## 8. Meeting with Georgios (4 Dec)
+
+`docs/meeting/meeting_brief.pdf` is the brief for the meeting: the questions we need answers to, what we have done,
+the derivation of the penalty K/k, where the method does not help, and our assumptions and decisions.
+Build it with `cd docs/meeting && pdflatex meeting_brief.tex && pdflatex meeting_brief.tex`.
+
+The penalty sweep (`results/improve/penalty_sweep.md`) is new for the meeting. The penalties 1 and 2 are never better
+than Random for k = 3, 4 and 5, and for k = 10 (K/k = 2) the original penalty works on Yelp. K/k is not a sharp optimum.

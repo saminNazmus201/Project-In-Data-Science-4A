@@ -1,0 +1,466 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[a4paper,margin=2.3cm,top=2.2cm,bottom=2.6cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage[scaled=0.9]{helvet}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{needspace}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{1F5FAE}
+\definecolor{accentlight}{HTML}{EAF2FB}
+\definecolor{warm}{HTML}{C2531A}
+\definecolor{warmlight}{HTML}{FCEFE8}
+\definecolor{ink}{HTML}{1A1A1A}
+\definecolor{soft}{HTML}{6B6B6B}
+\definecolor{rule}{HTML}{D5D9DE}
+\color{ink}
+
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.22}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlist{nosep,leftmargin=1.5em,itemsep=2pt}
+
+\titleformat{\section}{\sffamily\Large\bfseries\color{accent}}{\thesection}{0.6em}{}[\vspace{-4pt}{\color{rule}\titlerule[0.8pt]}]
+\titleformat{\subsection}{\sffamily\normalsize\bfseries\color{ink}}{}{0em}{}
+\titlespacing*{\section}{0pt}{18pt}{8pt}
+\titlespacing*{\subsection}{0pt}{11pt}{3pt}
+\captionsetup{font={small,sf},labelfont=bf,justification=raggedright,singlelinecheck=false,skip=5pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\fancyfoot[L]{\small\sffamily\color{soft}Group 4A \textbar{} Meeting brief, 4 December 2026}
+\fancyfoot[R]{\small\sffamily\color{soft}\thepage}
+
+\newcommand{\lab}[1]{{\sffamily\small\bfseries\color{accent}#1}\ }
+\newcommand{\step}[2]{\needspace{4\baselineskip}\subsection{\textcolor{accent}{Step #1.} #2}}
+\newcommand{\qa}[2]{\needspace{3\baselineskip}{\sffamily\bfseries #1}\par\vspace{-2pt}#2\par\vspace{5pt}}
+\newcommand{\sig}{$^{*}$}
+
+\newtcolorbox{summarybox}{enhanced,colback=accentlight,colframe=accentlight,boxrule=0pt,arc=3pt,
+  left=10pt,right=10pt,top=8pt,bottom=8pt,borderline west={3pt}{0pt}{accent}}
+\newtcolorbox{question}[2][Must have]{enhanced,breakable,colback=white,colframe=rule,boxrule=0.6pt,arc=3pt,
+  left=10pt,right=10pt,top=7pt,bottom=7pt,before skip=9pt,after skip=9pt,before upper={\setlength{\parskip}{5pt}},
+  title={\sffamily\bfseries #2\hfill{\small\mdseries\itshape #1}},
+  coltitle=ink,colbacktitle=accentlight,toptitle=5pt,bottomtitle=5pt}
+\newtcolorbox{notebox}{enhanced,colback=warmlight,colframe=warmlight,boxrule=0pt,arc=3pt,
+  left=10pt,right=10pt,top=7pt,bottom=7pt,borderline west={3pt}{0pt}{warm}}
+
+\begin{document}
+
+{\sffamily\small\color{soft}Project in Data Science, Uppsala University \textbar{} Group 4A}\par\vspace{4pt}
+{\sffamily\fontsize{22}{26}\selectfont\bfseries\color{accent}Proportional Evidence Selection for RAG}\par\vspace{5pt}
+{\sffamily\large Brief for the meeting with Georgios Fakas, Friday 4 December 2026}\par\vspace{3pt}
+{\sffamily\small\color{soft}MD Nazmus Sadat Samin, Yifan Deng, William Degr\'er}\par
+\vspace{6pt}{\color{rule}\hrule height 0.8pt}\vspace{10pt}
+
+\begin{summarybox}
+{\sffamily\bfseries\color{accent}The short version}
+\begin{enumerate}[leftmargin=1.6em,itemsep=3pt,topsep=4pt]
+\item We adapted the proportionality score from the SIGMOD 2021 paper to pick 5 of 20 retrieved reviews for a RAG system and compared it with Top-K, MMR and a random selection.
+\item With the original score the selection is \textbf{not closer to the opinion mix of the pool than a random selection}. This holds for every $\lambda$, six embedding models, a reranker, review and sentence pools and two datasets.
+\item We think the reason is the balance inside the score. The reward is summed over the whole pool ($K-1$ items) and the penalty only over the selected items (at most $k-1$). When $K$ is several times $k$ the biggest group always wins.
+\item When the penalty is scaled with $K/k$ instead of 2 the method is significantly better than Random and Top-K on SPACE reviews and on Yelp, and it has not the polarity bias that MMR has.
+\item This is our own change of the formula and nobody has confirmed it. \textbf{That is the main thing we need from this meeting.}
+\end{enumerate}
+\end{summarybox}
+
+\vspace{2pt}
+{\small\color{soft}How to read this: Section 1 is what we need answers to. Section 2 is what we have done. Section 3 is the derivation of the penalty $K/k$ step by step. Section 4 is the generated answers, Section 5 where the method does not help, Section 6 our assumptions and decisions, Section 7 questions we expect and Section 8 what is left.}
+
+% ---------------------------------------------------------------------------
+\section{What we need answers to}
+
+The questions is in order of how much they matter for us. The first two decide what the final report says.
+
+\begin{question}{Q1. Can we use the penalty $K/k$ as the proposed method in the final report?}
+\lab{Why we ask.} Everything after 18 November builds on it: the final selection, the generated summaries, the user study and the report draft. It changes a formula from your paper so we don't want to present it before you have seen it.
+
+\lab{Our view.} Keep both. The original score is reported as ``Proportional (original)'' and the scaled one as our proposal, with the derivation in Section 3.
+
+\lab{If the answer is no.} We report the original score as a negative result and move $K/k$ to the discussion as a possible explanation. The experiments is already done for both, so only the text change.
+\end{question}
+
+\begin{question}{Q2. Is our reading of the original score correct?}
+\lab{Why we ask.} We don't want to claim a weakness that only comes from how we adapted the method. These are the points where we are unsure:
+\begin{itemize}
+\item We only use the contextual term, there is no spatial term. The similarity is the cosine between sentence embeddings and not a similarity between keyword sets as in the paper.
+\item $p_S$ is summed over the whole pool of $K$ items and $p_R$ over the selected items, and the greedy score has the factor 2 on $p_R$.
+\item The relevance has the factor $(K-k)$ and is the raw cosine between query and passage, not rescaled.
+\item Is there something in the setting of the paper that makes the balance between $p_S$ and $p_R$ not a problem there?
+\end{itemize}
+
+\lab{Our view.} The greedy score is the exact marginal gain of $HPF(R)$, we check this in a unit test, so the 2 is not a bug. We do not claim that the paper is wrong. As far as we understand the paper evaluates the efficiency, how close the greedy algorithms come to the best HPF value, and the preference of ten evaluators. We judge the method on how close the opinion mix is to the pool compared with a random sample, which is an other test.
+\end{question}
+
+\begin{question}[Important]{Q3. Is plain cosine similarity fine, or should the final method use an opinion-aware similarity?}
+\lab{Why we ask.} Cosine between embeddings measures mostly the topic and only partly the opinion. When we build the similarity on stars that a sentiment model predicts from the text (correlation 0.79 with the real ratings) the scaled penalty gives a JS distance of 0.202 already at $\lambda = 0.5$, with a relevance of 0.535 which is almost the Top-K level.
+
+\lab{Our view.} Keep cosine as the main method since it needs no extra model, and report the opinion-aware version as an extension. If you think the opinion-aware version is the better contribution we can make it the main one, the code exist.
+\end{question}
+
+\begin{question}[Important]{Q4. Is SPACE and Yelp enough as main experiments, with ASQA as a side experiment?}
+\lab{Why we ask.} The project plan started with ASQA. But ASQA is Wikipedia text without opinions, so there is no label to measure proportionality against. We can only show relevance and redundancy there.
+
+\lab{Our view.} Yes. ASQA shows that the method runs on factual text. It has no random baseline today, Nazmus has the data and can add it if you want.
+\end{question}
+
+\begin{question}[Important]{Q5. How much evaluation of the final answers do you expect?}
+\lab{What we have.} 500 generated summaries (100 cases, 5 methods) with automatic metrics, and a user study form that is ready for 5 to 10 evaluators. The design follows the user evaluation in your paper: 10 queries, the methods in random order, scores from 1 to 10.
+
+\lab{Why we ask.} A user study costs time for other people, and our automatic faithfulness score turned out to be to weak for this kind of text (Section 4).
+
+\lab{Our view.} Rerun the summaries with a larger model on a GPU, do the user study with 5 to 10 people, and stop there.
+\end{question}
+
+\begin{question}[Practical]{Q6. Do you want to read the report draft before we hand in, and when?}
+A draft in IEEE format exist now (around 4 pages of text). We also want to know if there is something specific you expect to see in the final presentation in January.
+\end{question}
+
+% ---------------------------------------------------------------------------
+\section{What we have done}
+
+\subsection{The task}
+For a hotel or a restaurant and a question, for example ``how is the cleanliness?'', we retrieve the $K = 20$ most similar passages. This is the pool $S$. From the pool we select $k = 5$ passages $R$ that the language model gets as evidence. The goal is that $R$ is relevant and at the same time has the same mix of opinions as $S$, so that the answer does not become one-sided.
+
+\begin{table}[H]
+\small
+\begin{tabularx}{\textwidth}{@{}l L@{}}
+\toprule
+\textbf{Method} & \textbf{How it selects}\\
+\midrule
+Top-K & The 5 passages with the highest relevance.\\
+MMR & Relevance minus similarity to what is already selected, $\lambda = 0.5$.\\
+Proportional (original) & Greedy on the HPF score from the paper, $\lambda = 0.5$.\\
+Proportional $K/k$ & The same score but the penalty is $K/k$ instead of 2, $\lambda = 0.75$. Our proposal.\\
+Random & 5 random passages from the pool, expected value over 300 to 500 draws.\\
+Best possible & The 5 passages that is closest to the pool. Only to show the lower limit.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Data}
+\begin{table}[H]
+\small
+\begin{tabularx}{\textwidth}{@{}l L c c l@{}}
+\toprule
+\textbf{Setting} & \textbf{Content} & \textbf{Cases} & \textbf{Positive in pool} & \textbf{Retriever}\\
+\midrule
+SPACE reviews & 50 hotels, 5,000 reviews, aspects cleanliness and service & 100 & 70\% & MiniLM\\
+SPACE sentences & Same hotels, 7 aspects, single sentences & 350 & 84\% & bge-base\\
+Yelp sentences & Restaurant reviews, single sentences & 500 & 65\% & bge-base\\
+ASQA & 50 questions, 44,408 Wikipedia chunks & 50 & no opinions & MiniLM\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{How we measure}
+\begin{itemize}
+\item \textbf{JS distance} (main metric): Jensen-Shannon distance between the sentiment distribution of the 5 selected passages and of the 20 in the pool. Lower is closer to the pool. The classes come from the star rating: 4 to 5 positive, 3 neutral, 1 to 2 negative.
+\item \textbf{Minority lost}: share of cases where the pool has a neutral or negative passage but the selection has none.
+\item \textbf{Positive bias}: share of positive in the selection minus the share in the pool.
+\item \textbf{Relevance} and \textbf{diversity} of the selection.
+\item \textbf{For the summaries}: polarity gap between summary and pool, NLI support, citation precision, ROUGE-L.
+\item \textbf{Statistics}: all comparisons is paired over the cases, with 95\% bootstrap confidence intervals, Wilcoxon signed-rank tests and Holm correction. The selectors and metrics have 28 unit tests.
+\end{itemize}
+The ratings are only used to evaluate. No selector sees them.
+
+\subsection{Timeline and who did what}
+\begin{table}[H]
+\small
+\begin{tabularx}{\textwidth}{@{}P{2.3cm} L P{2.1cm}@{}}
+\toprule
+\textbf{When} & \textbf{What} & \textbf{Who}\\
+\midrule
+Until early Nov & Project plan and midterm presentation. ASQA corpus, chunking, index and the three methods on ASQA. & Nazmus, all\\
+ & SPACE review pipeline: prepare, embed, retrieve, Top-K, MMR, Proportional and a first evaluation. & Nazmus\\
+ & Sentence pools for SPACE and Yelp, baselines and the generation setup. & Yifan\\
+8 Nov & Evaluation code: random baseline, best possible, confidence intervals, paired tests, unit tests. First generated summaries. & William\\
+9 to 18 Nov & User-defined query and $\lambda$ tuning. & Nazmus\\
+ & Six embedding models, cross-encoder reranking, opinion signal, analysis of the penalty, evaluation on the sentence pools and Yelp. & William\\
+18 Nov & Progress report sent to you. & All\\
+1 Dec & Proposed method fixed, 500 summaries and their evaluation, user study form, draft of the final report, penalty sweep over $k$. & William\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{How we came to the penalty $K/k$}
+
+\step{1}{The score we started from}
+With relevance $r(i)$ and similarity $s(i,j)$, let $p_S(i) = \sum_{j \in S,\, j \neq i} s(i,j)$ be how well item $i$ represents the pool and $p_R(i) = \sum_{j \in R,\, j \neq i} s(i,j)$ how similar it is to the other selected items. The objective from the paper is
+\begin{equation}
+HPF(R) = (1-\lambda)(K-k)\sum_{i \in R} r(i) \;+\; \lambda \sum_{i \in R}\bigl(p_S(i) - p_R(i)\bigr).
+\label{eq:hpf}
+\end{equation}
+When we add an item $x$ to $R$ the objective grows with
+\begin{equation}
+H(x) = (1-\lambda)(K-k)\,r(x) \;+\; \lambda\bigl(p_S(x) - 2\,p_R(x)\bigr).
+\label{eq:greedy}
+\end{equation}
+The 2 comes from that $x$ gets its own $p_R(x)$ and also adds $s(x,j)$ to every item $j$ that is already selected. So the greedy algorithm with \eqref{eq:greedy} maximises \eqref{eq:hpf} step by step. This is what Nazmus implemented and what all our first results use.
+
+\step{2}{The first result looked good, until we added a random baseline}
+On the 100 SPACE cases Proportional had the lowest JS distance of the three methods (0.230 against 0.249 for Top-K and 0.253 for MMR). But the difference to Top-K is not significant ($-0.019$, 95\% CI [$-0.044$, $+0.004$], $p = 0.17$), and a random selection of 5 reviews gets 0.232. So the method was not better than to pick by chance ($p = 0.61$).
+
+\step{3}{We checked that it does not depend on our settings}
+\begin{table}[H]
+\small
+\begin{tabularx}{\textwidth}{@{}P{4.6cm} L@{}}
+\toprule
+\textbf{What we changed} & \textbf{Result for the original score against Random}\\
+\midrule
+$\lambda$ from 0 to 1 in steps of 0.1 & Never better, all $p \geq 0.40$. Higher $\lambda$ only loses the minority more often (36\% at $\lambda = 1$).\\
+Six embedding models (MiniLM, MPNet, BGE small and base, E5, GTE) & Never significantly better, all Holm $p \geq 0.29$, even if only half of the pool is the same between models.\\
+Cross-encoder reranking of the top 50 & No difference ($p = 0.53$).\\
+First pick on relevance only, as in IAdU & Same picture (0.232 against 0.230).\\
+Free-text query about breakfast, 50 hotels & 0.161 against 0.170, $p = 0.55$.\\
+SPACE sentence pools, 350 queries & Worse than Random on minority lost (52\% against 38\%).\\
+Yelp, 500 queries & 0.241 against 0.240, and minority lost more often.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\step{4}{Why: the reward and the penalty is not on the same scale}
+Take the ideal case where the similarity is 1 between two passages with the same opinion and 0 otherwise. A group $g$ has $n_g$ passages in the pool and $m_g$ of them are selected so far. For a candidate from group $g$ the proportional part of the score is
+\[
+p_S(x) - c\,p_R(x) = (n_g - 1) - c\,m_g ,
+\]
+where $c$ is the penalty. A group stops to be attractive when $m_g$ reaches about $n_g / c$. If we sum this over the groups, the score ``wants'' to select $K/c$ items in total before all groups are satisfied.
+
+\begin{itemize}
+\item With $c = 2$ it wants $K/2 = 10$ items. But we only select 5. The budget is finished long before the biggest group is satisfied, so the small groups never get their turn.
+\item With $c = K/k$ it wants exactly $k$ items, and every group is satisfied at $m_g = n_g \cdot k / K$. That is the proportional share.
+\end{itemize}
+
+\begin{table}[H]
+\small
+\caption{Example: a pool with 16 positive and 4 negative passages, $k = 5$. The proportional answer is 4 positive and 1 negative.}
+\begin{tabularx}{\textwidth}{@{}l C C C C C C l@{}}
+\toprule
+ & \multicolumn{5}{c}{\textbf{Score of the next positive when $m$ positive is selected}} & \textbf{Negative} & \\
+\textbf{Penalty} & $m=0$ & $m=1$ & $m=2$ & $m=3$ & $m=4$ & $m=0$ & \textbf{Selected}\\
+\midrule
+$c = 2$ (original) & 15 & 13 & 11 & 9 & 7 & 3 & 5 positive, 0 negative\\
+$c = K/k = 4$ & 15 & 11 & 7 & 3 & $-1$ & 3 & 4 positive, 1 negative\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+So with the original penalty the minority is lost even when the similarity is perfect. The same thing can be said shorter: $p_S$ is a sum over $K-1$ items and $p_R$ over at most $k-1$, and the factor 2 can not make up for a ratio of $K/k = 4$.
+
+\step{5}{The proposed score}
+\begin{equation}
+H_{K/k}(x) = (1-\lambda)(K-k)\,r(x) \;+\; \lambda\Bigl(p_S(x) - \frac{K}{k}\,p_R(x)\Bigr), \qquad \lambda = 0.75 .
+\label{eq:proposed}
+\end{equation}
+This is still an exact greedy step, now for the objective \eqref{eq:hpf} with $p_R(i)$ weighted by $K/(2k)$. For $k = K/2$ it is identical to the original score. So it is a generalisation of the original score to the case where the selection is much smaller than the pool, not a different method.
+
+\step{6}{Does it hold in the data?}
+\textbf{The cause.} We replaced the cosine similarity with a similarity built on the real ratings. This can not be used as a method, but it shows what the formula does with a perfect signal. With penalty 2 the JS distance is 0.254 and the minority is lost in 45\% of the cases, which is worse than Random. With $K/k$ it is 0.164. So the weak penalty and not the embedding model was the main problem.
+
+\textbf{The method.} With plain cosine and $K/k$ the JS distance on SPACE goes down when $\lambda$ grows (Fig.~\ref{fig:lambda}) and the result is in Table~\ref{tab:space}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{../final_report/fig_lambda.pdf}
+\caption{SPACE reviews, 100 cases. With the original penalty no $\lambda$ gets under Random. With $K/k$ the distance goes down and the minority is kept.}
+\label{fig:lambda}
+\end{figure}
+
+\begin{table}[H]
+\small
+\caption{Selection results. JS distance to the pool, lower is better. The last column is the test of JS against Random (Holm).}
+\label{tab:space}
+\begin{tabularx}{\textwidth}{@{}l l C C C C l@{}}
+\toprule
+\textbf{Data} & \textbf{Method} & \textbf{JS} & \textbf{Min. lost} & \textbf{Pos. bias} & \textbf{Relevance} & \textbf{Against Random}\\
+\midrule
+SPACE reviews & Top-K & 0.249 & 0.173 & $-0.091$ & 0.539 & not better\\
+(100) & MMR & 0.253 & 0.092 & $-0.137$ & 0.514 & not better\\
+ & Proportional (original) & 0.230 & 0.235 & $+0.007$ & 0.529 & not better, $p = 0.61$\\
+ & \textbf{Proportional $K/k$} & \textbf{0.200} & 0.184 & $-0.001$ & 0.516 & \textbf{better, $p = 0.008$}\\
+ & Random & 0.232 & 0.222 & $+0.001$ & 0.479 & \\
+ & Best possible & 0.113 & & & & \\
+\midrule
+Yelp sentences & Top-K & 0.240 & 0.154 & $-0.008$ & 0.556 & not better\\
+(500) & MMR & 0.222 & 0.069 & $-0.074$ & 0.537 & better, $p < 0.001$\\
+ & Proportional (original) & 0.241 & 0.204 & $+0.032$ & 0.549 & not better\\
+ & \textbf{Proportional $K/k$} & \textbf{0.220} & 0.154 & $+0.009$ & 0.542 & \textbf{better, $p < 0.001$}\\
+ & Random & 0.240 & 0.166 & $0.000$ & 0.525 & \\
+\midrule
+SPACE sentences & Top-K & 0.194 & 0.391 & $+0.008$ & 0.635 & not better\\
+(350) & MMR & 0.194 & 0.220 & $-0.062$ & 0.615 & not better\\
+ & Proportional (original) & 0.202 & 0.520 & $+0.047$ & 0.630 & not better\\
+ & Proportional $K/k$ & 0.185 & 0.395 & $+0.022$ & 0.625 & not better, $p = 0.48$\\
+ & Random & 0.191 & 0.380 & $0.000$ & 0.606 & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Yelp is the important check, because $\lambda = 0.75$ and the penalty were chosen on the SPACE review cases and Yelp was not used for that. On Yelp the scaled penalty is also better than Top-K ($p = 0.008$). MMR gets a similar JS distance there but selects 7 percentage points to few positive sentences, while the proposed score has almost no bias.
+
+\textbf{The prediction for other $k$.} If the argument in Step 4 is right, the penalty that is needed should depend on $k$: around 6.7 for $k = 3$, 5 for $k = 4$, 4 for $k = 5$, and for $k = 10$ the original penalty 2 should already work. Table~\ref{tab:sweep} tests this.
+
+\begin{table}[H]
+\small
+\caption{JS distance for different penalties and selection sizes, $\lambda = 0.75$, $K = 20$. \sig{} = better than Random for that $k$ ($p < 0.05$, Wilcoxon, not corrected). $\dagger$ = worse than Random. Bold is the penalty closest to $K/k$.}
+\label{tab:sweep}
+\begin{tabularx}{\textwidth}{@{}l C C C C @{\hspace{14pt}} C C C C@{}}
+\toprule
+ & \multicolumn{4}{c}{\textbf{Yelp sentences (500 cases)}} & \multicolumn{4}{c}{\textbf{SPACE reviews (100 cases)}}\\
+\cmidrule(r{14pt}){2-5}\cmidrule{6-9}
+\textbf{Penalty} & $k=3$ & $k=4$ & $k=5$ & $k=10$ & $k=3$ & $k=4$ & $k=5$ & $k=10$\\
+\midrule
+1 & 0.331 & 0.300$\dagger$ & 0.261$\dagger$ & 0.150$\dagger$ & 0.305 & 0.261 & 0.235 & 0.168$\dagger$\\
+2 (original) & 0.326 & 0.284 & 0.249 & \textbf{0.123}\sig & 0.301 & 0.260 & 0.228 & \textbf{0.120}\\
+3 & 0.321 & 0.271 & 0.237 & 0.121\sig & 0.298 & 0.261 & 0.220 & 0.113\sig\\
+4 & 0.313\sig & 0.260\sig & \textbf{0.220}\sig & 0.120\sig & 0.293\sig & 0.254 & \textbf{0.200}\sig & 0.122\\
+5 & 0.311\sig & \textbf{0.259}\sig & 0.226\sig & 0.127\sig & 0.287\sig & \textbf{0.247}\sig & 0.218 & 0.128\\
+6 & \textbf{0.302}\sig & 0.256\sig & 0.222\sig & 0.128\sig & \textbf{0.291}\sig & 0.245\sig & 0.202\sig & 0.128\\
+8 & 0.302\sig & 0.260\sig & 0.224\sig & 0.132\sig & 0.286\sig & 0.260 & 0.231 & 0.134\\
+\midrule
+Random & 0.326 & 0.277 & 0.240 & 0.134 & 0.312 & 0.267 & 0.232 & 0.129\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+What we read from it:
+\begin{itemize}
+\item The direction is as predicted. For $k \leq 5$ the penalties 1 and 2 are never better than Random, and the gain comes when the penalty gets close to $K/k$. For $k = 10$, where $K/k = 2$, the original penalty works on Yelp ($p < 0.001$).
+\item $K/k$ is not a sharp optimum. On Yelp everything from around $K/k$ and up to 8 works about equally good. So the data supports ``the penalty must grow with $K/k$'' and not that $K/k$ is the exact best value.
+\item SPACE with 100 cases is noisy. At $k = 5$ the penalty 5 gives 0.218, between 0.200 for penalty 4 and 0.202 for penalty 6. Yelp with 500 cases is stable. We should not lean to hard on the exact SPACE number.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{What happens in the generated answers}
+
+A language model (Qwen2.5-1.5B on CPU, same prompt for all methods, ratings hidden) wrote a summary of three to five sentences from the 5 selected reviews, for all 100 SPACE cases and 5 methods.
+
+\begin{table}[H]
+\small
+\caption{Generated summaries, 100 cases. Polarity gap is the distance between the sentiment of the summary and of the pool.}
+\begin{tabularx}{\textwidth}{@{}l C C C C C@{}}
+\toprule
+\textbf{Method} & \textbf{Polarity gap} $\downarrow$ & \textbf{NLI support} $\uparrow$ & \textbf{Contradicted} $\downarrow$ & \textbf{Has citation} & \textbf{ROUGE-L}\\
+\midrule
+Top-K & 0.342 & 0.110 & 0.412 & 0.38 & 0.105\\
+MMR & 0.396 & 0.101 & 0.381 & 0.42 & 0.108\\
+Proportional (original) & 0.278 & 0.106 & 0.440 & 0.41 & 0.106\\
+\textbf{Proportional $K/k$} & \textbf{0.252} & 0.081 & 0.482 & 0.46 & 0.105\\
+Random & 0.286 & 0.088 & 0.427 & 0.35 & 0.106\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+\item \textbf{Polarity.} The summaries from $K/k$ are significantly closer to the sentiment of the pool than from Top-K ($-0.091$, Holm $p = 0.016$) and MMR ($-0.145$, $p < 0.001$). So the bias of Top-K and MMR is visible also in the text that the user reads. Against Random the difference is not significant ($-0.034$, $p = 0.55$).
+\item \textbf{Faithfulness.} No significant difference between the methods on NLI support, citation precision or ROUGE-L.
+\item \textbf{The NLI score does not work well here.} It is around 0.1 for all methods. The model writes general sentences like ``guests generally praise the cleanliness and the staff'' that combine several reviews, and no single review entails that. On a sample only 7\% of the sentences were entailed. So we can not use it to separate the methods.
+\item \textbf{A cost.} With $K/k$ more sentences are contradicted by some evidence sentence than with MMR ($+0.101$, $p = 0.013$). That is expected when the evidence has both opinions, but it means that mixed evidence is harder to summarise.
+\item The small model cites a review in only 35 to 46\% of the summaries. The final numbers should come from Qwen2.5-3B on a GPU, the notebook for that is ready.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\needspace{14\baselineskip}
+\section{Where the method does not help}
+
+\begin{notebox}
+We want to be open with this, because it decides how strong the claim in the report can be.
+\begin{itemize}
+\item \textbf{One-sided pools.} On the SPACE sentence pools 84\% is positive and no method differs from Random on the JS distance. $K/k$ only removes the problem that the original score loses the minority.
+\item \textbf{The free-text breakfast query} on 50 hotels: 0.169 against 0.170 for Random ($K/k$ with $\lambda = 0.5$).
+\item \textbf{After reranking} with a cross-encoder: 0.206 against 0.216, not significant ($p = 0.22$).
+\item \textbf{The scale of the relevance matters.} When the relevance is min-max scaled inside the pool the relevance term takes over and the effect disappear (0.234 against 0.232). So the balance between the two terms depends on how $r$ is scaled, and we have no principled answer to that yet.
+\item \textbf{Against MMR on Yelp} the JS distance is the same (0.220 and 0.222). The difference is the bias and that MMR keeps the minority more often (7\% lost against 15\%).
+\item \textbf{In the summaries} the gain against Random is not significant.
+\item \textbf{The exact value on SPACE is sensitive} to the penalty, see Table~\ref{tab:sweep}.
+\end{itemize}
+\end{notebox}
+
+% ---------------------------------------------------------------------------
+\section{Assumptions and decisions}
+
+\begin{table}[H]
+\small
+\begin{tabularx}{\textwidth}{@{}P{3.9cm} L L@{}}
+\toprule
+\textbf{Assumption or decision} & \textbf{Why} & \textbf{Weakness or alternative}\\
+\midrule
+The target is the opinion mix of the pool of 20, not of all reviews of the hotel & The selector only sees the pool, so this is what it can be responsible for & The selection also copies the bias of the retriever\\
+Opinion classes from the star rating (4 to 5, 3, 1 to 2) & The only labels in the data, and they are never shown to a selector & The rating is for the whole stay and not for the aspect in the query\\
+Similarity $s(i,j)$ is the cosine between sentence embeddings & Needs no labels and no extra model, same embeddings as the retrieval & Measures topic more than opinion (Q3)\\
+Relevance is the raw cosine with the factor $(K-k)$ & As in the paper and in the first code & The scale of $r$ changes the balance (Section 5)\\
+$K = 20$, $k = 5$ & Fixed in the project plan, 5 reviews fit the context of a small model & Other $k$ only tested on the selection (Table~\ref{tab:sweep})\\
+Random and ``best possible'' as reference points & A random sample is unbiased for the pool, so a proportional method must beat it & None, this is what showed the problem\\
+Paired tests with Holm correction & Same cases for all methods, many comparisons & 100 cases gives low power for small effects\\
+Penalty $K/k$ and $\lambda = 0.75$ & Derivation in Step 4, $\lambda$ picked from Fig.~\ref{fig:lambda} & $\lambda$ chosen on the SPACE cases. Yelp was not used and confirms it\\
+First pick uses the same score as the other picks & Simpler, and relevance-only gave no real difference (0.206 against 0.200 on SPACE, 0.220 against 0.220 on Yelp) & Differs from IAdU\\
+SPACE and Yelp as main data, ASQA on the side & Proportionality needs opinion labels to be measured & ASQA was first in the plan (Q4)\\
+Small language model for the summaries & We only had CPU. Same prompt and greedy decoding for all methods & Weak citations, must be redone with 3B\\
+1 Dec: continue with $K/k$ before this meeting & The experiments take time and both scores are kept in the code & Changed after the meeting if needed\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{Questions we expect, and our answers}
+
+\qa{Why do you compare with a random selection?}{A random sample of the pool has on average the same opinion mix as the pool. A method that claims to be proportional must be closer than that, otherwise the score adds nothing for this goal. Without this baseline our first result looked like a success.}
+
+\qa{Is the factor 2 a mistake in your code?}{No. It is the exact gain in $HPF(R)$ when one item is added, and a unit test checks this against the objective. With $\lambda = 0$ the method is identical to Top-K, which is also tested.}
+
+\qa{Is $K/k$ just tuned to get a good number?}{The value comes from the counting argument in Step 4 and was not searched for. What we tuned is $\lambda$, on the SPACE reviews. Yelp was not used for any choice and gives the same result. The sweep in Table~\ref{tab:sweep} shows that the needed penalty moves with $k$ as predicted, but also that $K/k$ is not a sharp optimum.}
+
+\qa{Why did this not show up in the paper?}{We don't know and would like your view. Our guess is that the evaluation is different: we measure the distance to a label distribution against a random sample, with a selection that is four times smaller than the pool and with only the contextual term.}
+
+\qa{Why not just use MMR?}{MMR finds the minority opinions by spreading out the selection, which works, it loses the minority least often. But it over-represents the complaints: 14 percentage points to few positive on SPACE and 7 on Yelp. The proportional score tries to keep the shares of the pool and has almost no bias.}
+
+\qa{Does it make the final answer better?}{Partly. The sentiment of the summary is closer to the pool than with Top-K and MMR. We could not show a difference in faithfulness, and against Random the gain is not significant with 100 cases and a small model.}
+
+\qa{How sure are the numbers?}{We first reproduced the results of Nazmus (cleanliness identical, service within 0.003). Every comparison is paired with confidence interval and corrected test. The weak point is the size of SPACE with 100 cases, Yelp with 500 is more stable.}
+
+\qa{What does it cost to run?}{The similarity matrix is $K \times K$ and the greedy loop is $k \cdot K$ steps, so a few milliseconds per query on CPU. No training and no labels.}
+
+\qa{What is the contribution of the project then?}{Three things: (1) an honest test of the direct adaptation that shows it is not better than Random for the opinion mix, (2) an explanation and a simple fix that works on two datasets, (3) an evaluation setup with random baseline, best possible, paired statistics and unit tests.}
+
+% ---------------------------------------------------------------------------
+\section{What is left}
+
+\begin{table}[H]
+\small
+\begin{tabularx}{\textwidth}{@{}P{5.2cm} L P{2.4cm}@{}}
+\toprule
+\textbf{Task} & \textbf{Status} & \textbf{Depends on}\\
+\midrule
+Summaries with Qwen2.5-3B on a GPU & Notebook ready, around one hour to run & Nothing\\
+User study, 5 to 10 evaluators & Form and analysis script ready & Q5\\
+Final report, 5 pages in IEEE format & Draft with around 4 pages of text, open points marked & Q1, Q2, Q4\\
+Random baseline on ASQA & Not done, data exist & Q4\\
+Opinion-aware similarity as main method & Code exist, tested on SPACE & Q3\\
+Final presentation in January, 14 minutes & Not started & Q6\\
+Code hand-in with who did what & Repository and README are up to date & Nothing\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}

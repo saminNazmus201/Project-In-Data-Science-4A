@@ -3,8 +3,8 @@
 ## 1 Dec 2026: we continue with the penalty K/k
 
 We sent the progress report to Georgios on 18 Nov and a follow-up on 25 Nov. He answered that he will have a look
-and that we need to meet at some point. Nazmus asked him for a date and we have not got one yet, so we have no
-feedback on the method itself. We can not wait longer with the experiments, so until the meeting we decided this ourselves:
+and that we need to meet at some point. The meeting is Friday 4 Dec after 15.30, so we have no
+feedback on the method itself yet. The brief for the meeting is in `docs/meeting/meeting_brief.pdf`. We can not wait longer with the experiments, so until the meeting we decided this ourselves:
 
 * The proposed method in the final report is Proportional with the penalty K/k and lambda = 0.75
   (`src/eval/select_proposed.py`). The original formula with the penalty 2 and lambda = 0.5 is kept
