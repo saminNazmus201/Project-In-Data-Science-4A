@@ -44,7 +44,7 @@ python -m src.eval.selection_stats
 ## 4. Summaries and evaluation of the answers
 
 ```bash
-# CPU pilot, around 2.5 h for 400 summaries. This model almost never cites so citation metrics is mostly empty
+# CPU, around 3 h for 500 summaries. This model cites in less than half of the summaries
 python -m src.eval.generate_summaries --model Qwen/Qwen2.5-1.5B-Instruct
 # GPU / Colab, the model we freezed in the project plan, see notebooks/colab_summaries.ipynb
 python -m src.eval.generate_summaries --model Qwen/Qwen2.5-3B-Instruct
@@ -53,24 +53,28 @@ python -m src.eval.summary_eval --input results/eval/summaries_Qwen2.5-1.5B-Inst
 # results/eval/summary_report_<model>.md, summary_per_item_<model>.csv, summary_paired_tests_<model>.csv
 ```
 
-Metrics: if the summary has citations and if they are valid, NLI faithfulness (cross-encoder/nli-deberta-v3-base),
+Metrics: if the summary has citations and if they are valid, NLI support on sentence level (cross-encoder/nli-deberta-v3-small),
 citation precision, polarity gap to the pool and to the evidence (cardiffnlp/twitter-roberta-base-sentiment-latest),
 if a complaint is mentioned, minority loss and ROUGE-L against the SPACE reference summaries.
 
-### Pilot result (Qwen2.5-1.5B on CPU, 87 complete cases, 8 Nov 2026)
+### Result (Qwen2.5-1.5B on CPU, 100 cases x 5 methods, 1 Dec 2026)
 
-See `results/eval/summary_report_Qwen2.5-1.5B-Instruct.md`. The run stopped at 350 of 400 summaries because of a
-time limit, so we only compare the cases where all four methods have a summary.
+See `results/eval/summary_report_Qwen2.5-1.5B-Instruct.md`. The first pilot from 8 Nov had 87 cases and four methods,
+this run has all 100 cases and also the proposed method.
 
-* Polarity gap to the pool: Proportional 0.274, Top-K 0.321, MMR 0.380, Random 0.279. Proportional is significant
-  closer than MMR (-0.106, Holm p = 0.01) but not significant closer than Top-K (p = 0.72), and the same as Random.
-* Faithfulness, citations, minority loss and ROUGE-L: no significant differences between the methods.
-* The 1.5B model only cites in around 40% of the summaries so citation precision is based on few cases. We should use Qwen2.5-3B on Colab.
+* Polarity gap to the pool: Proportional K/k 0.252, Proportional 0.278, Random 0.286, Top-K 0.342, MMR 0.396.
+  Proportional K/k is significant closer to the pool than Top-K (-0.091, Holm p = 0.016) and MMR (-0.145, p < 0.001),
+  but not than Random (-0.034, p = 0.55). The original Proportional is only significant against MMR (p = 0.002).
+* NLI support, supported sentences, citation precision, minority loss and ROUGE-L: no significant differences.
+* Contradicted sentences: Proportional K/k 0.482 against MMR 0.381 (Holm p = 0.013). Mixed evidence gives more
+  sentences that some review disagree with.
+* The 1.5B model only cites in 35 to 46% of the summaries so citation precision is based on few cases. We should use Qwen2.5-3B on Colab.
 
-Note about the NLI numbers: a sentence like "Guests generally praised the location" is checked against every review
-one by one, and no single review entails "guests generally". So the absolute faithfulness (around 15%) is way too low
-and only the comparison between methods means something. Better options for the final run is NLI against all the
-cited reviews together, splitting sentences into smaller claims, or a LLM judge that we check on 50 sentences we label by hand.
+Note about the NLI numbers: the model writes sentences like "Guests generally praise the cleanliness and the staff"
+that combine many reviews, and no single review sentence entails that. On 25 summaries only 7% of the sentences
+was entailed, both with a sentence and with a whole review as premise. So the NLI support (around 0.1) is a floor and
+can not separate the methods. Better options is to split the summary sentences into smaller claims, or a LLM judge
+that we check on 50 sentences we label by hand. We did not do this.
 
 ## 5. User study
 
@@ -111,8 +115,8 @@ cd docs/final_report && pdflatex report.tex && pdflatex report.tex
 ```
 
 The faithfulness is now measured on sentence level like SummaC: every summary sentence is compared with every
-sentence in the five selected reviews and the highest entailment probability is used. The old version compared
-with whole reviews and gave to low numbers.
+sentence in the five selected reviews and the highest entailment probability is used. The numbers is still low,
+see the note in section 4.
 
 The user study now compares Top-K, MMR and Proportional K/k (the proposed method).
 For the final numbers run `notebooks/colab_summaries.ipynb` on a GPU, it uses Qwen2.5-3B.

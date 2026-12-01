@@ -1,48 +1,100 @@
 # Summary level evaluation (Qwen/Qwen2.5-1.5B-Instruct)
 
-87 hotel-aspect cases x 4 methods. NLI: cross-encoder/nli-deberta-v3-base. Sentiment: cardiffnlp/twitter-roberta-base-sentiment-latest. Mean with 95% bootstrap CI over the cases.
+100 hotel-aspect cases x 5 methods. NLI: cross-encoder/nli-deberta-v3-small. Sentiment: cardiffnlp/twitter-roberta-base-sentiment-latest. NLI support score is the mean over the summary sentences of the highest entailment probability against any evidence sentence. Mean with 95% bootstrap CI over the cases.
 
-| Method | Has citation | Invalid citation | Faithful (NLI) | Contradicted | Citation precision | Polarity gap to pool | Polarity gap to evidence | Mentions a complaint | Minority lost | ROUGE-L | Words |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Top-K | 0.379 [0.276, 0.483] | 0.000 [0.000, 0.000] | 0.153 [0.119, 0.188] | 0.113 [0.076, 0.155] | 0.048 [0.000, 0.127] | 0.321 [0.271, 0.371] | 0.297 [0.255, 0.340] | 0.862 [0.782, 0.931] | 0.129 [0.059, 0.200] | 0.106 [0.100, 0.111] | 85 |
-| MMR | 0.437 [0.333, 0.540] | 0.000 [0.000, 0.000] | 0.161 [0.123, 0.201] | 0.136 [0.094, 0.181] | 0.203 [0.084, 0.334] | 0.380 [0.328, 0.433] | 0.300 [0.257, 0.342] | 0.920 [0.862, 0.966] | 0.071 [0.024, 0.129] | 0.109 [0.103, 0.114] | 81 |
-| Proportional | 0.425 [0.322, 0.529] | 0.000 [0.000, 0.000] | 0.163 [0.124, 0.205] | 0.086 [0.054, 0.123] | 0.243 [0.108, 0.378] | 0.274 [0.235, 0.315] | 0.305 [0.261, 0.350] | 0.862 [0.782, 0.931] | 0.129 [0.059, 0.200] | 0.106 [0.100, 0.111] | 83 |
-| Random | 0.379 [0.276, 0.483] | 0.000 [0.000, 0.000] | 0.146 [0.110, 0.185] | 0.087 [0.055, 0.124] | 0.303 [0.152, 0.455] | 0.279 [0.236, 0.325] | 0.320 [0.281, 0.359] | 0.816 [0.736, 0.897] | 0.176 [0.094, 0.259] | 0.106 [0.100, 0.111] | 85 |
+| Method | Has citation | Invalid citation | NLI support score | Supported sentences | Contradicted | Citation precision | Polarity gap to pool | Polarity gap to evidence | Mentions a complaint | Minority lost | ROUGE-L | Words |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Top-K | 0.380 [0.290, 0.480] | 0.000 [0.000, 0.000] | 0.110 [0.084, 0.137] | 0.111 [0.081, 0.141] | 0.412 [0.375, 0.450] | 0.125 [0.037, 0.230] | 0.342 [0.294, 0.393] | 0.293 [0.254, 0.332] | 0.870 [0.800, 0.930] | 0.122 [0.061, 0.194] | 0.105 [0.100, 0.110] | 86 |
+| MMR | 0.420 [0.320, 0.520] | 0.000 [0.000, 0.000] | 0.101 [0.076, 0.128] | 0.099 [0.072, 0.128] | 0.381 [0.339, 0.423] | 0.177 [0.071, 0.296] | 0.396 [0.348, 0.445] | 0.286 [0.247, 0.326] | 0.930 [0.880, 0.980] | 0.061 [0.020, 0.112] | 0.108 [0.103, 0.113] | 82 |
+| Proportional | 0.410 [0.310, 0.510] | 0.000 [0.000, 0.000] | 0.106 [0.078, 0.137] | 0.101 [0.070, 0.135] | 0.440 [0.397, 0.483] | 0.146 [0.049, 0.268] | 0.278 [0.242, 0.317] | 0.300 [0.260, 0.341] | 0.880 [0.810, 0.940] | 0.112 [0.051, 0.184] | 0.106 [0.102, 0.111] | 83 |
+| Proportional K/k | 0.460 [0.360, 0.560] | 0.000 [0.000, 0.000] | 0.081 [0.059, 0.104] | 0.069 [0.046, 0.093] | 0.482 [0.438, 0.526] | 0.109 [0.022, 0.196] | 0.252 [0.217, 0.288] | 0.263 [0.224, 0.303] | 0.820 [0.740, 0.890] | 0.163 [0.092, 0.235] | 0.105 [0.100, 0.110] | 83 |
+| Random | 0.350 [0.260, 0.440] | 0.000 [0.000, 0.000] | 0.088 [0.063, 0.114] | 0.085 [0.058, 0.114] | 0.427 [0.388, 0.467] | 0.143 [0.029, 0.257] | 0.286 [0.246, 0.329] | 0.306 [0.271, 0.341] | 0.810 [0.730, 0.880] | 0.184 [0.112, 0.265] | 0.106 [0.101, 0.111] | 85 |
 
-## Proportional minus the other method (paired)
+## Paired differences, a minus b (Holm over the tests of each metric)
 
-| Metric | vs | Mean diff [95% CI] | Holm p |
+| Metric | a vs b | Mean diff [95% CI] | Holm p |
 |---|---|---|---|
-| Has citation | Top-K | +0.046 [-0.080, +0.172] | 1 |
-| Has citation | MMR | -0.011 [-0.161, +0.126] | 1 |
-| Has citation | Random | +0.046 [-0.069, +0.161] | 1 |
-| Invalid citation | Top-K | +0.000 [+0.000, +0.000] | 1 |
-| Invalid citation | MMR | +0.000 [+0.000, +0.000] | 1 |
-| Invalid citation | Random | +0.000 [+0.000, +0.000] | 1 |
-| Faithful (NLI) | Top-K | +0.010 [-0.036, +0.056] | 1 |
-| Faithful (NLI) | MMR | +0.001 [-0.045, +0.049] | 1 |
-| Faithful (NLI) | Random | +0.017 [-0.032, +0.065] | 1 |
-| Contradicted | Top-K | -0.027 [-0.063, +0.009] | 0.36 |
-| Contradicted | MMR | -0.050 [-0.103, +0.001] | 0.231 |
-| Contradicted | Random | -0.001 [-0.049, +0.045] | 0.974 |
-| Citation precision | Top-K | +0.020 [-0.160, +0.200] | 1 |
-| Citation precision | MMR | +0.000 [-0.222, +0.222] | 1 |
-| Citation precision | Random | -0.174 [-0.435, +0.087] | 0.618 |
-| Polarity gap to pool | Top-K | -0.047 [-0.104, +0.009] | 0.717 |
-| Polarity gap to pool | MMR | -0.106 [-0.171, -0.040] | 0.0098 |
-| Polarity gap to pool | Random | -0.005 [-0.055, +0.043] | 0.773 |
-| Polarity gap to evidence | Top-K | +0.008 [-0.043, +0.058] | 1 |
-| Polarity gap to evidence | MMR | +0.005 [-0.049, +0.059] | 1 |
-| Polarity gap to evidence | Random | -0.015 [-0.069, +0.037] | 1 |
-| Mentions a complaint | Top-K | +0.000 [-0.080, +0.080] | 1 |
-| Mentions a complaint | MMR | -0.057 [-0.138, +0.011] | 0.395 |
-| Mentions a complaint | Random | +0.046 [-0.046, +0.138] | 0.692 |
-| Minority lost | Top-K | +0.000 [-0.082, +0.082] | 1 |
-| Minority lost | MMR | +0.059 [-0.012, +0.141] | 0.395 |
-| Minority lost | Random | -0.047 [-0.141, +0.047] | 0.692 |
-| ROUGE-L | Top-K | +0.000 [-0.005, +0.005] | 1 |
-| ROUGE-L | MMR | -0.003 [-0.009, +0.002] | 0.373 |
-| ROUGE-L | Random | -0.000 [-0.006, +0.006] | 1 |
-| Words | Top-K | -1.609 [-6.977, +3.724] | 1 |
-| Words | MMR | +1.667 [-4.023, +7.276] | 1 |
-| Words | Random | -1.828 [-7.977, +4.011] | 1 |
+| Has citation | Proportional K/k vs Top-K | +0.080 [-0.060, +0.220] | 1 |
+| Has citation | Proportional K/k vs MMR | +0.040 [-0.080, +0.160] | 1 |
+| Has citation | Proportional K/k vs Random | +0.110 [-0.010, +0.230] | 0.547 |
+| Has citation | Proportional vs Top-K | +0.030 [-0.080, +0.150] | 1 |
+| Has citation | Proportional vs MMR | -0.010 [-0.140, +0.120] | 1 |
+| Has citation | Proportional vs Random | +0.060 [-0.040, +0.160] | 1 |
+| Has citation | Proportional K/k vs Proportional | +0.050 [-0.070, +0.170] | 1 |
+| Invalid citation | Proportional K/k vs Top-K | +0.000 [+0.000, +0.000] | 1 |
+| Invalid citation | Proportional K/k vs MMR | +0.000 [+0.000, +0.000] | 1 |
+| Invalid citation | Proportional K/k vs Random | +0.000 [+0.000, +0.000] | 1 |
+| Invalid citation | Proportional vs Top-K | +0.000 [+0.000, +0.000] | 1 |
+| Invalid citation | Proportional vs MMR | +0.000 [+0.000, +0.000] | 1 |
+| Invalid citation | Proportional vs Random | +0.000 [+0.000, +0.000] | 1 |
+| Invalid citation | Proportional K/k vs Proportional | +0.000 [+0.000, +0.000] | 1 |
+| NLI support score | Proportional K/k vs Top-K | -0.030 [-0.063, +0.006] | 0.54 |
+| NLI support score | Proportional K/k vs MMR | -0.021 [-0.057, +0.016] | 1 |
+| NLI support score | Proportional K/k vs Random | -0.007 [-0.044, +0.029] | 1 |
+| NLI support score | Proportional vs Top-K | -0.004 [-0.041, +0.034] | 1 |
+| NLI support score | Proportional vs MMR | +0.005 [-0.034, +0.043] | 1 |
+| NLI support score | Proportional vs Random | +0.018 [-0.021, +0.058] | 1 |
+| NLI support score | Proportional K/k vs Proportional | -0.025 [-0.062, +0.010] | 1 |
+| Supported sentences | Proportional K/k vs Top-K | -0.042 [-0.079, -0.003] | 0.254 |
+| Supported sentences | Proportional K/k vs MMR | -0.031 [-0.070, +0.008] | 0.42 |
+| Supported sentences | Proportional K/k vs Random | -0.017 [-0.056, +0.021] | 1 |
+| Supported sentences | Proportional vs Top-K | -0.010 [-0.053, +0.034] | 1 |
+| Supported sentences | Proportional vs MMR | +0.001 [-0.042, +0.043] | 1 |
+| Supported sentences | Proportional vs Random | +0.015 [-0.028, +0.060] | 1 |
+| Supported sentences | Proportional K/k vs Proportional | -0.032 [-0.072, +0.006] | 0.916 |
+| Contradicted | Proportional K/k vs Top-K | +0.070 [+0.020, +0.121] | 0.0628 |
+| Contradicted | Proportional K/k vs MMR | +0.101 [+0.046, +0.157] | 0.0129 |
+| Contradicted | Proportional K/k vs Random | +0.055 [-0.006, +0.115] | 0.276 |
+| Contradicted | Proportional vs Top-K | +0.028 [-0.027, +0.083] | 0.887 |
+| Contradicted | Proportional vs MMR | +0.059 [+0.002, +0.116] | 0.276 |
+| Contradicted | Proportional vs Random | +0.012 [-0.048, +0.075] | 0.887 |
+| Contradicted | Proportional K/k vs Proportional | +0.042 [-0.015, +0.100] | 0.726 |
+| Citation precision | Proportional K/k vs Top-K | -0.021 [-0.188, +0.167] | 1 |
+| Citation precision | Proportional K/k vs MMR | -0.168 [-0.360, +0.000] | 0.602 |
+| Citation precision | Proportional K/k vs Random | +0.048 [-0.143, +0.238] | 1 |
+| Citation precision | Proportional vs Top-K | +0.021 [-0.121, +0.167] | 1 |
+| Citation precision | Proportional vs MMR | -0.150 [-0.400, +0.100] | 1 |
+| Citation precision | Proportional vs Random | +0.083 [-0.083, +0.250] | 1 |
+| Citation precision | Proportional K/k vs Proportional | +0.000 [-0.174, +0.174] | 1 |
+| Polarity gap to pool | Proportional K/k vs Top-K | -0.091 [-0.143, -0.039] | 0.0162 |
+| Polarity gap to pool | Proportional K/k vs MMR | -0.145 [-0.198, -0.089] | 7.19e-05 |
+| Polarity gap to pool | Proportional K/k vs Random | -0.034 [-0.083, +0.014] | 0.553 |
+| Polarity gap to pool | Proportional vs Top-K | -0.064 [-0.119, -0.010] | 0.553 |
+| Polarity gap to pool | Proportional vs MMR | -0.118 [-0.178, -0.057] | 0.00242 |
+| Polarity gap to pool | Proportional vs Random | -0.007 [-0.055, +0.039] | 0.786 |
+| Polarity gap to pool | Proportional K/k vs Proportional | -0.027 [-0.065, +0.010] | 0.553 |
+| Polarity gap to evidence | Proportional K/k vs Top-K | -0.029 [-0.077, +0.019] | 0.814 |
+| Polarity gap to evidence | Proportional K/k vs MMR | -0.023 [-0.071, +0.025] | 1 |
+| Polarity gap to evidence | Proportional K/k vs Random | -0.042 [-0.090, +0.005] | 0.673 |
+| Polarity gap to evidence | Proportional vs Top-K | +0.008 [-0.038, +0.052] | 1 |
+| Polarity gap to evidence | Proportional vs MMR | +0.014 [-0.035, +0.065] | 1 |
+| Polarity gap to evidence | Proportional vs Random | -0.005 [-0.053, +0.043] | 1 |
+| Polarity gap to evidence | Proportional K/k vs Proportional | -0.037 [-0.081, +0.006] | 0.673 |
+| Mentions a complaint | Proportional K/k vs Top-K | -0.050 [-0.120, +0.020] | 0.76 |
+| Mentions a complaint | Proportional K/k vs MMR | -0.110 [-0.190, -0.030] | 0.0534 |
+| Mentions a complaint | Proportional K/k vs Random | +0.010 [-0.080, +0.100] | 1 |
+| Mentions a complaint | Proportional vs Top-K | +0.010 [-0.060, +0.080] | 1 |
+| Mentions a complaint | Proportional vs MMR | -0.050 [-0.120, +0.010] | 0.76 |
+| Mentions a complaint | Proportional vs Random | +0.070 [-0.020, +0.160] | 0.76 |
+| Mentions a complaint | Proportional K/k vs Proportional | -0.060 [-0.140, +0.020] | 0.76 |
+| Minority lost | Proportional K/k vs Top-K | +0.041 [-0.031, +0.112] | 0.901 |
+| Minority lost | Proportional K/k vs MMR | +0.102 [+0.031, +0.184] | 0.0869 |
+| Minority lost | Proportional K/k vs Random | -0.020 [-0.112, +0.071] | 1 |
+| Minority lost | Proportional vs Top-K | -0.010 [-0.092, +0.061] | 1 |
+| Minority lost | Proportional vs MMR | +0.051 [-0.010, +0.122] | 0.76 |
+| Minority lost | Proportional vs Random | -0.071 [-0.163, +0.020] | 0.76 |
+| Minority lost | Proportional K/k vs Proportional | +0.051 [-0.031, +0.133] | 0.901 |
+| ROUGE-L | Proportional K/k vs Top-K | -0.000 [-0.004, +0.004] | 1 |
+| ROUGE-L | Proportional K/k vs MMR | -0.003 [-0.008, +0.002] | 1 |
+| ROUGE-L | Proportional K/k vs Random | -0.001 [-0.006, +0.004] | 1 |
+| ROUGE-L | Proportional vs Top-K | +0.001 [-0.003, +0.006] | 1 |
+| ROUGE-L | Proportional vs MMR | -0.002 [-0.007, +0.003] | 1 |
+| ROUGE-L | Proportional vs Random | +0.000 [-0.005, +0.006] | 1 |
+| ROUGE-L | Proportional K/k vs Proportional | -0.001 [-0.006, +0.003] | 1 |
+| Words | Proportional K/k vs Top-K | -2.450 [-7.160, +2.370] | 1 |
+| Words | Proportional K/k vs MMR | +0.760 [-4.160, +5.740] | 1 |
+| Words | Proportional K/k vs Random | -1.960 [-7.660, +3.780] | 1 |
+| Words | Proportional vs Top-K | -2.670 [-7.670, +2.440] | 1 |
+| Words | Proportional vs MMR | +0.540 [-4.750, +5.840] | 1 |
+| Words | Proportional vs Random | -2.180 [-7.680, +3.220] | 1 |
+| Words | Proportional K/k vs Proportional | +0.220 [-4.270, +4.790] | 1 |
