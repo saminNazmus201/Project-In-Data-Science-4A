@@ -98,3 +98,21 @@ python -m src.eval.eval_sentence_pools     # results/sentence_pools/report.md, S
 ```
 
 The report to the supervisor is in `docs/report/work_so_far.tex` (build with `pdflatex work_so_far.tex` two times).
+
+## 7. Proposed method, final summaries and the final report (1 Dec)
+
+```bash
+python -m src.eval.select_proposed         # data/space/processed/space_proportional_kk_results.json (penalty K/k, lambda 0.75)
+python -m src.eval.generate_summaries --model Qwen/Qwen2.5-1.5B-Instruct   # 100 cases x 5 methods, continues where it stopped
+python -m src.eval.summary_eval --input results/eval/summaries_Qwen2.5-1.5B-Instruct.json --redo
+python -m src.eval.build_user_study --summaries results/eval/summaries_Qwen2.5-1.5B-Instruct.json
+python -m src.eval.make_figures            # docs/final_report/fig_lambda.pdf
+cd docs/final_report && pdflatex report.tex && pdflatex report.tex
+```
+
+The faithfulness is now measured on sentence level like SummaC: every summary sentence is compared with every
+sentence in the five selected reviews and the highest entailment probability is used. The old version compared
+with whole reviews and gave to low numbers.
+
+The user study now compares Top-K, MMR and Proportional K/k (the proposed method).
+For the final numbers run `notebooks/colab_summaries.ipynb` on a GPU, it uses Qwen2.5-3B.
