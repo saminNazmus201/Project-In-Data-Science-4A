@@ -9,7 +9,7 @@ import pandas as pd
 
 from .selection_stats import bootstrap_ci, holm, paired_test
 
-NLI_MODEL = "cross-encoder/nli-deberta-v3-base"
+NLI_MODEL = "cross-encoder/nli-deberta-v3-small"
 SENT_MODEL = "cardiffnlp/twitter-roberta-base-sentiment-latest"
 METHODS = ["Top-K", "MMR", "Proportional", "Proportional K/k", "Random"]
 METRICS = ["cited", "bad_cite", "summac", "faithful", "contradicted", "cite_precision", "polarity_gap",
@@ -54,7 +54,13 @@ class NLI:
     def probs(self, pairs):
         if len(pairs) == 0:
             return np.zeros((0, 3))
-        logits = np.array(self.model.predict(pairs, batch_size=64, show_progress_bar=False))
+        # sorted by length so the batches get less padding, much faster on cpu
+        order = sorted(range(len(pairs)), key=lambda i: len(pairs[i][0]) + len(pairs[i][1]))
+        sorted_logits = np.array(self.model.predict([pairs[i] for i in order], batch_size=32,
+                                                    show_progress_bar=False))
+        logits = np.zeros(sorted_logits.shape)
+        for pos, i in enumerate(order):
+            logits[i] = sorted_logits[pos]
         e = np.exp(logits - logits.max(axis=1, keepdims=True))
         return e / e.sum(axis=1, keepdims=True)
 
@@ -83,9 +89,17 @@ def polarity_of(sentiments):
     return (s.count("positive") - s.count("negative")) / len(s)
 
 
-def evaluate(items, nli, senti, rouge):
+def evaluate(items, nli, senti, rouge, part_file):
+    # the rows is saved to part_file so a stopped run can continue
     rows = []
+    done = set()
+    if os.path.exists(part_file):
+        rows = pd.read_csv(part_file, dtype={"hotel_id": str}).to_dict("records")
+        done = set(r["id"] for r in rows)
+        print("continue from", len(rows), "rows", flush=True)
     for n, it in enumerate(items):
+        if it["id"] in done:
+            continue
         out = it["output"]
         sents = split_sentences(out)
         clean = [strip_cites(s) for s in sents]
@@ -161,8 +175,10 @@ def evaluate(items, nli, senti, rouge):
             "minority_lost": (0.0 if mentions_neg else 1.0) if has_minority else np.nan,
             "rougeL": rl,
         })
-        if (n + 1) % 40 == 0:
-            print("[%d/%d]" % (n + 1, len(items)), flush=True)
+        if len(rows) % 20 == 0:
+            pd.DataFrame(rows).to_csv(part_file, index=False)
+            print("[%d/%d]" % (len(rows), len(items)), flush=True)
+    pd.DataFrame(rows).to_csv(part_file, index=False)
     return pd.DataFrame(rows)
 
 
@@ -193,8 +209,10 @@ def main():
         df = pd.read_csv(per_item, dtype={"hotel_id": str})
     else:
         from rouge_score import rouge_scorer
-        df = evaluate(items, NLI(), Sentiment(), rouge_scorer.RougeScorer(["rougeL"], use_stemmer=True))
+        df = evaluate(items, NLI(), Sentiment(), rouge_scorer.RougeScorer(["rougeL"], use_stemmer=True),
+                      per_item + ".part")
         df.to_csv(per_item, index=False)
+        os.remove(per_item + ".part")
 
     n_cases = len(df[["hotel_id", "aspect"]].drop_duplicates())
     lines = []
