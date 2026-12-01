@@ -1,0 +1,213 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\begin{document}
+
+\title{Proportional Evidence Selection for Retrieval-Augmented Generation on User Reviews}
+
+\author{\IEEEauthorblockN{MD Nazmus Sadat Samin}
+\IEEEauthorblockA{\textit{Dept. of Information Technology} \\
+\textit{Uppsala University}\\
+Uppsala, Sweden}
+\and
+\IEEEauthorblockN{Yifan Deng}
+\IEEEauthorblockA{\textit{Dept. of Information Technology} \\
+\textit{Uppsala University}\\
+Uppsala, Sweden}
+\and
+\IEEEauthorblockN{William Degr\'er}
+\IEEEauthorblockA{\textit{Dept. of Information Technology} \\
+\textit{Uppsala University}\\
+Uppsala, Sweden}
+\thanks{Division of work: \todo{check together} Nazmus: adaptation of the method, ASQA and SPACE retrieval pipeline, Sections III-A to III-C. Yifan: SPACE and Yelp sentence pools, baselines, generation setup, Section IV-A. William: evaluation, statistics, analysis of the formula and the experiments in Section V, Sections III-D, IV-B, V and VI. Supervisor: Georgios Fakas.}
+}
+
+\maketitle
+
+\begin{abstract}
+Retrieval-augmented generation (RAG) normally gives the language model the k most relevant passages. For user reviews this can give a one-sided picture, because the most relevant passages do not need to reflect the mix of opinions in the reviews. We adapt the proportionality method from spatial keyword search to select text evidence for RAG and compare it with Top-K, Maximal Marginal Relevance and a random selection on hotel reviews (SPACE) and restaurant reviews (Yelp). With the original formula the proportional selection is not closer to the opinion mix of the candidate pool than a random selection, for any trade-off weight, embedding model or reranker. We show that the reason is that the reward is summed over the whole pool while the penalty is summed only over the selected items. When the penalty is scaled with the ratio between pool size and selection size the method becomes significantly better than both random selection and Top-K on SPACE aspect queries and on Yelp. \todo{one sentence about the generated answers and the user study when the final runs are done}
+\end{abstract}
+
+\begin{IEEEkeywords}
+retrieval-augmented generation, proportionality, diversification, opinion summarization, evaluation
+\end{IEEEkeywords}
+
+\section{Introduction}
+Large language models are often combined with a retrieval step so that the answer is based on documents and not only on what the model remembers. This is called retrieval-augmented generation (RAG)~\cite{lewis2020rag}. In the standard setup a retriever finds a pool of candidate passages and the k most relevant ones are put in the prompt. The selection of these k passages decides what the model can say, so if the selection is one-sided the answer will be one-sided too.
+
+User reviews is a clear example. A question like ``what do guests say about the cleanliness of this hotel'' has no single correct answer. The reviews contain a distribution of opinions, for example 80\% positive and 20\% complaints, and a trustworthy summary should reflect that distribution. Top-K selects on relevance only and can repeat one view. Diversification methods such as Maximal Marginal Relevance (MMR)~\cite{carbonell1998mmr} avoid repetition, but they can give a small minority the same space as the majority.
+
+Proportionality is a third principle. In spatial keyword search, Kalamatianos et al.~\cite{kalamatianos2021} select a small result set where each object is rewarded for being similar to many objects in the full result and penalized for being similar to the objects that are already selected. In their user studies the proportional results were preferred over the diversified ones~\cite{kalamatianos2021,fakas2023}. Our research question is if this principle can be moved from spatial objects to text passages, and if it gives a selection of review evidence that represents the candidate pool better than Top-K and MMR.
+
+The work done in the project is the following. We built a RAG pipeline for hotel and restaurant reviews with four selection methods. We adapted the proportional score to text and showed that its greedy form is the exact marginal gain of the objective in~\cite{kalamatianos2021}. We evaluated the selections against a random baseline with paired tests, which showed that the adapted method did not work as expected. We found the reason in the formula and propose a scaled penalty that solves it. Last we generated summaries with a language model and evaluated them. Section II describes related work, Section III the method, Section IV the experimental setup, Section V the results and Section VI discusses them.
+
+\section{Related Work}
+\textit{Diversity and proportionality.} MMR~\cite{carbonell1998mmr} balances relevance against redundancy and is the standard diversification baseline. PM-2~\cite{dang2012} instead gives the result slots to query aspects in proportion to their popularity. Kalamatianos et al.~\cite{kalamatianos2021} and Fakas and Kalamatianos~\cite{fakas2023} define proportionality for spatial keyword search, where both the context and the location of an object are used, and propose greedy algorithms such as IAdU. These works evaluate with the value of the objective function and with user studies, since there is no gold answer for a result set.
+
+\textit{Selecting and summarizing reviews.} Lappas et al.~\cite{lappas2012} select a set of reviews where the share of opinions match the whole corpus, which is proportional selection with another name. For language models, Zhang et al.~\cite{zhang2024fair} measure if a summary represents the perspectives in the source in the right proportions and find that model summaries often do not. Retrieval-based opinion summarizers such as HIRO~\cite{hosking2024hiro} retrieve review content before a model writes the summary, but select on relevance or popularity and not on proportionality.
+
+\textit{Trustworthiness of RAG answers.} ALCE~\cite{gao2023alce} evaluates if the statements in an answer are supported by the passages they cite, with a natural language inference (NLI) model. SummaC~\cite{laban2022summac} checks the consistency of a summary by comparing each summary sentence with the sentences of the source. These works measure if the answer is faithful to the evidence. They do not study if the evidence itself represents the retrieved pool, which is the question in our project.
+
+\section{Method}
+\subsection{Problem setting}
+For a query $q$ a retriever returns a pool $S$ of $K$ candidate passages, each with a relevance score $r(i)$. A selection method picks a set $R \subset S$ with $k$ passages that is given to the language model. In our experiments $K = 20$ and $k = 5$. All methods get the same pool, so the only thing that differs is which five passages that are selected.
+
+\subsection{From spatial proportionality to text}
+In~\cite{kalamatianos2021} an object has a context, a set of keywords, and the contextual similarity between two objects is the Jaccard similarity of their sets. A review has no such set. We therefore encode each passage with a sentence embedding model~\cite{reimers2019sbert} and use the cosine similarity $s(i,j)$ between two embeddings as the contextual similarity. The spatial part of the method is not used. For a candidate $i$ we define
+\begin{equation}
+p_S(i) = \sum_{j \in S,\, j \neq i} s(i,j), \qquad p_R(i) = \sum_{j \in R} s(i,j),
+\end{equation}
+where $p_S$ rewards passages that are typical for the pool and $p_R$ penalizes passages that are similar to what is already selected. The objective of~\cite{kalamatianos2021} is then
+\begin{equation}
+\mathit{HPF}(R) = (1-\lambda)(K-k)\sum_{i \in R} r(i) + \lambda \sum_{i \in R}\bigl(p_S(i) - p_R(i)\bigr),
+\label{eq:hpf}
+\end{equation}
+with $\lambda$ as the trade-off between relevance and proportionality.
+
+\subsection{Greedy selection}
+Finding the best $R$ is NP-hard, so the set is built greedy. When a passage $x$ is added to $R$ the sum of $p_R$ in \eqref{eq:hpf} grows two times with $\sum_{j \in R} s(x,j)$, one time for $x$ and one time for the passages already in $R$. The exact marginal gain is therefore
+\begin{equation}
+H(x) = (1-\lambda)(K-k)\,r(x) + \lambda\bigl(p_S(x) - 2\,p_R(x)\bigr).
+\label{eq:greedy}
+\end{equation}
+In each step we add the passage with the highest $H$. This is the score we used from the start, and a unit test confirms that it is equal to $\mathit{HPF}(R \cup \{x\}) - \mathit{HPF}(R)$. One difference to IAdU is that IAdU picks the first object on relevance only, while we use \eqref{eq:greedy} also for the first pick. In our tests this gave almost the same result.
+
+\subsection{Scaling the penalty}
+The reward $p_S$ in \eqref{eq:greedy} is a sum over $K-1$ passages and the penalty $p_R$ a sum over at most $k-1$. When $K$ is several times larger then $k$ the reward dominates. A simple case shows the effect. Assume that the similarity is 1 for two passages with the same opinion and 0 otherwise, and that the pool has 16 positive and 4 negative passages. A positive passage has $p_S = 15$ and a negative has $p_S = 3$. After $n$ positive passages are selected the next positive scores $15 - 2n$ and a negative scores 3, so the positive wins in all five steps. The minority of 20\% is never selected, even with a similarity that knows the opinions perfectly.
+
+With a general penalty $c \cdot p_R$ the greedy selection is in balance between two groups with pool shares $a$ and $b$ when their number of selected passages differ with $(a-b)K/c$. A proportional selection needs the difference $(a-b)k$, which gives $c = K/k$. We therefore propose the score
+\begin{equation}
+H_{K/k}(x) = (1-\lambda)(K-k)\,r(x) + \lambda\Bigl(p_S(x) - \frac{K}{k}\,p_R(x)\Bigr).
+\label{eq:proposed}
+\end{equation}
+In the example the positive scores become 15, 11, 7 and 3, and the selection ends with four positive and one negative passage, the same proportions as the pool. Divided with $K$ the bracket is $p_S(x)/K - p_R(x)/k$, the average similarity to the pool minus the similarity to the selected set per slot, so both terms are on the same scale.
+
+\subsection{Baselines}
+Top-K takes the $k$ passages with highest $r$. MMR~\cite{carbonell1998mmr} adds in each step the passage with the highest $\lambda\,r(i) - (1-\lambda)\max_{j \in R} s(i,j)$ with $\lambda = 0.5$. Random draws $k$ passages from the pool. We report the expected value of 500 draws per case. Random is the important baseline here: a method that claims to represent the pool has to be closer to the pool than a random sample of it.
+
+\section{Experimental Setup}
+\subsection{Data}
+\textit{SPACE}~\cite{angelidis2021space} has 50 hotels with 100 reviews each and an overall rating per review. The 5,000 reviews are long, the median is 128 words, and the opinions are skewed: 79\% of the reviews are positive, 12\% neutral and 9\% negative. A method that only follows the majority will therefore look good on average, which is why we also measure how often the minority is lost. We use SPACE in two ways. In the review setting whole reviews are retrieved for two aspect queries per hotel (cleanliness and service), which gives 100 cases. In the sentence setting the reviews are split in sentences and 20 sentences are retrieved for a general query and six aspects, 350 cases. \textit{Yelp}~\cite{yelp} is used in the sentence setting with 500 queries, a general query and four aspects (food, service, price and ambience) for 100 restaurants. The sentences are short, the median is 11 to 12 words in both datasets. A sentence gets the rating of its review. Ratings 4 to 5 are labelled positive, 3 neutral and 1 to 2 negative. In the SPACE review pools 70\% of the candidates are positive, in the SPACE sentence pools 84\% and in the Yelp pools 65\%. We also ran the three original methods on 50 questions from ASQA~\cite{stelmakh2022asqa} with Wikipedia passages, to see the behaviour on factual questions where there are no opinions.
+
+\subsection{Retrieval, generation and implementation}
+Reviews are embedded with all-MiniLM-L6-v2~\cite{reimers2019sbert} and stored in ChromaDB, sentences are retrieved with bge-base-en-v1.5~\cite{xiao2023bge}. The relevance $r(i)$ is the cosine similarity between query and passage. For the generation a language model gets the question and the five selected reviews and writes a summary of three to five sentences where every claim should cite the review it comes from. The prompt is the same for all methods and does not show the ratings. \todo{final runs use Qwen2.5-3B-Instruct~\cite{qwen25}; the numbers in Table~\ref{tab:answers} are from the 1.5B model on CPU} Everything is implemented in Python with sentence-transformers and Hugging Face transformers, and the selectors and the metrics are covered by 28 unit tests. The retrieval and selection experiments run on a machine with two CPU cores and 7 GB of memory in a few minutes per configuration, so no GPU is needed for the selection. The embedding model matters for the review setting: all-MiniLM-L6-v2 reads at most 256 tokens and 19\% of the SPACE reviews are longer, so for them only the beginning of the review is embedded. In the sentence setting nothing is cut.
+
+\subsection{Metrics}
+For the selection we measure: the \textit{JS distance}, the Jensen-Shannon distance between the sentiment distribution of the selected passages and of the pool (lower is closer to the pool); \textit{minority lost}, the share of cases where the pool has a neutral or negative passage but the selection has none; \textit{positive bias}, the share of positive passages in the selection minus the share in the pool; the mean \textit{relevance}; and \textit{diversity}, the mean pairwise cosine distance in the selection. The ratings are only used for evaluation and never by a selector.
+
+For the summaries we measure an \textit{NLI support score} in the style of SummaC~\cite{laban2022summac}: each summary sentence is compared with every sentence of the five selected reviews with an NLI model and the highest entailment probability is kept, then averaged over the sentences. We also report the share of supported sentences (probability at least 0.5), the citation precision in the style of ALCE~\cite{gao2023alce}, the \textit{polarity gap} between the sentiment of the summary and of the pool, and ROUGE-L~\cite{lin2004rouge} against the three human reference summaries in SPACE.
+
+All comparisons are paired over the cases. We report 95\% bootstrap confidence intervals and Wilcoxon signed-rank tests with Holm correction~\cite{holm1979}.
+
+\section{Results}
+\subsection{The original formula}
+Table~\ref{tab:space} shows the SPACE review setting. Proportional with the original score \eqref{eq:greedy} has the lowest JS distance of the three original methods, which was our first result. But the difference to Top-K is not significant ($-0.019$, 95\% CI [$-0.044$, $+0.004$], $p = 0.17$) and Proportional is not better than Random ($-0.002$, $p = 0.61$). What the method does is to remove a skew: Top-K and MMR select 9 and 14 percentage points to few positive reviews compared to the pool (both $p < 0.001$), probably because complaints match the wording of the query stronger. On the other hand Proportional is the least diverse method, also lower than Random ($p < 0.001$).
+
+\begin{table}[t]
+\caption{Selection on SPACE aspect queries (100 cases, reviews). JS with 95\% CI.}
+\label{tab:space}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lccccc}
+\toprule
+Method & JS $\downarrow$ & Min. lost $\downarrow$ & Bias & Relev. $\uparrow$ & Div. $\uparrow$\\
+\midrule
+Top-K & 0.249 [0.225, 0.273] & 0.173 & $-0.091$ & 0.539 & 0.400\\
+MMR & 0.253 [0.228, 0.279] & 0.092 & $-0.137$ & 0.514 & 0.490\\
+Prop. \eqref{eq:greedy} & 0.230 [0.209, 0.252] & 0.235 & $+0.007$ & 0.529 & 0.354\\
+Prop. $K/k$ \eqref{eq:proposed} & \textbf{0.200} & 0.184 & $-0.001$ & 0.516 & 0.374\\
+Random & 0.232 [0.222, 0.242] & 0.222 & $+0.001$ & 0.479 & 0.409\\
+\midrule
+Best possible & 0.113 [0.101, 0.124] & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We tested if this negative result depends on our settings. Fig.~\ref{fig:lambda} shows that no value of $\lambda$ makes the original score better than Random (all $p \geq 0.40$), and a higher $\lambda$ only loses the minority more often. With six different embedding models (MiniLM, MPNet, BGE small and base, E5 and GTE) the original score was never significantly better than Random either (all $p \geq 0.29$), even if the models retrieve quite different pools, only around half of the 20 candidates are the same as with MiniLM. Reranking the top 50 with a cross-encoder gave the same picture. The result is also the same for a free-text query about breakfast on all 50 hotels.
+
+\begin{figure*}[t]
+\centerline{\includegraphics[width=0.8\textwidth]{fig_lambda.pdf}}
+\caption{JS distance and minority lost for different $\lambda$ on the SPACE aspect queries, for the original penalty and the proposed penalty $K/k$. The gray line is the random baseline.}
+\label{fig:lambda}
+\end{figure*}
+
+\subsection{The scaled penalty}
+With the penalty $K/k$ in \eqref{eq:proposed} the picture changes (Fig.~\ref{fig:lambda} and Table~\ref{tab:space}). The JS distance now goes down when $\lambda$ grows, while the minority is lost about as often as with Top-K. At $\lambda = 0.75$ the JS distance is 0.200, significantly lower than Random (Holm $p = 0.008$) and than Top-K ($p < 0.001$), with no bias and a relevance close to MMR.
+
+To check that the weak penalty is the cause we replaced the cosine similarity with a similarity based on the real ratings. This can not be used as a method since the ratings are our labels, but it shows what the formula can do with a perfect context. With penalty 2 the JS distance is 0.254 and the minority is lost in 45\% of the cases, worse than Random. With penalty $K/k$ it is 0.164. The same holds for a similarity built on ratings predicted from the review text (correlation 0.79 with the real ratings): 0.234 with penalty 2 and 0.202 with $K/k$ (Holm $p = 0.014$ against Random), at a relevance of 0.535 which is almost the Top-K level. So the weak penalty, and not the embedding model, was the main problem.
+
+\subsection{Sentence pools and Yelp}
+The penalty and $\lambda = 0.75$ were chosen on the SPACE review cases, so Table~\ref{tab:pools} tests them on data that was not used for that. On Yelp the original score is equal to Random and loses the minority more often. The scaled penalty is significantly closer to the pool than Random ($p < 0.001$) and than Top-K ($p = 0.008$). MMR reaches a similar JS distance on Yelp but it selects 7 percentage points to few positive sentences, while the proposed score has almost no bias. On the SPACE sentence pools, where 84\% of the sentences are positive, no method differs significantly from Random on the JS distance, but the original score loses the minority clearly more often (52\% against 38\%) and the scaled penalty removes that problem.
+
+\begin{table}[t]
+\caption{Sentence pools, $k = 5$ of 20. $p$: JS against Random (Holm).}
+\label{tab:pools}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{llccccc}
+\toprule
+Data & Method & JS $\downarrow$ & Min. lost $\downarrow$ & Pos. bias & Relev. & $p$\\
+\midrule
+SPACE & Top-K & 0.194 & 0.391 & $+0.008$ & 0.635 & 1\\
+(350) & MMR & 0.194 & 0.220 & $-0.062$ & 0.615 & 1\\
+ & Proportional \eqref{eq:greedy} & 0.202 & 0.520 & $+0.047$ & 0.630 & 0.34\\
+ & Proportional $K/k$ & 0.185 & 0.395 & $+0.022$ & 0.625 & 0.48\\
+ & Random & 0.191 & 0.380 & $0.000$ & 0.606 & \\
+\midrule
+Yelp & Top-K & 0.240 & 0.154 & $-0.008$ & 0.556 & 1\\
+(500) & MMR & 0.222 & 0.069 & $-0.074$ & 0.537 & $<$0.001\\
+ & Proportional \eqref{eq:greedy} & 0.241 & 0.204 & $+0.032$ & 0.549 & 1\\
+ & Proportional $K/k$ & \textbf{0.220} & 0.154 & $+0.009$ & 0.542 & $<$0.001\\
+ & Random & 0.240 & 0.166 & $0.000$ & 0.525 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On ASQA, where the passages are Wikipedia text without opinions, Top-K had the highest relevance (0.602), Proportional with the original score was close (0.598) and MMR had the lowest redundancy and the most distinct articles. This experiment has no random baseline and is only a check that the method runs on factual text.
+
+\subsection{Generated summaries}
+\todo{ANSWERSECTION}
+
+\subsection{User study}
+\todo{5 to 10 evaluators score the summaries of Top-K, MMR and Proportional $K/k$ for 10 hotel questions from 1 to 10 on representativeness, informativeness and trust. The form and the analysis script are ready. Write the result here, or remove this subsection if the study is not done.}
+
+\section{Discussion}
+The main outcome of the project is two things. First, a direct adaptation of the proportionality score to text embeddings does not give evidence that represents the candidate pool better than a random sample. This was hidden in our first results, where Proportional had the lowest JS distance of three methods, and it only became visible when we added a random baseline and paired tests. Second, the reason is in how the score is balanced when the pool is several times larger than the selection, and the scaled penalty $K/k$ solves it. With it the method is close to the pool, has no polarity bias and keeps most of the relevance.
+
+The approach has clear advantages. It needs no labels and no training, the score is cheap to compute, and the trade-off is controlled by one parameter. It also makes a different choice than MMR: MMR reaches the minority opinions by spreading out the selection, which over-represents complaints, while the proportional selection tries to keep the shares of the pool.
+
+There are also limitations. Cosine similarity between embeddings mostly measures topic and only partly opinion, which limits how proportional the selection can be. A predicted opinion signal in the similarity helped in our test and is the most direct way to improve the method. The effect is small or absent when the pool is very one-sided, as in the SPACE sentence pools. The sentiment labels come from the overall rating of the review and not from the aspect of the query. The value $\lambda = 0.75$ was picked on the SPACE review cases, even if Yelp confirms it. The pool itself is decided by the retriever, so a proportional selection also copies the bias of the retriever. Finally the JS distance measures how well the evidence matches the pool and not if the final answer is correct. \todo{one sentence on what the generated summaries and the user study showed}
+
+For future work we see three directions: to add an opinion-aware context to the similarity, to derive the penalty for the general case in~\cite{kalamatianos2021} with both spatial and contextual terms, and to evaluate with more evaluators and with larger language models. The scaled penalty is our own proposal and has not been confirmed by the authors of~\cite{kalamatianos2021}. \todo{update if Georgios answers}
+
+\begin{thebibliography}{00}
+\bibitem{lewis2020rag} P. Lewis et al., ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in Proc. NeurIPS, 2020.
+\bibitem{carbonell1998mmr} J. Carbonell and J. Goldstein, ``The use of MMR, diversity-based reranking for reordering documents and producing summaries,'' in Proc. SIGIR, 1998, pp. 335-336.
+\bibitem{kalamatianos2021} G. Kalamatianos, G. J. Fakas, and N. Mamoulis, ``Proportionality in spatial keyword search,'' in Proc. SIGMOD, 2021.
+\bibitem{fakas2023} G. J. Fakas and G. Kalamatianos, ``Proportionality on spatial data with context,'' ACM Trans. Database Syst., vol. 48, no. 2, 2023.
+\bibitem{dang2012} V. Dang and W. B. Croft, ``Diversity by proportionality: an election-based approach to search result diversification,'' in Proc. SIGIR, 2012, pp. 65-74.
+\bibitem{lappas2012} T. Lappas, M. Crovella, and E. Terzi, ``Selecting a characteristic set of reviews,'' in Proc. KDD, 2012, pp. 832-840.
+\bibitem{zhang2024fair} Y. Zhang, N. Zhang, Y. Liu, A. Fabbri, J. Liu, R. Kamoi, X. Lu, C. Xiong, J. Zhao, D. Radev, K. McKeown, and R. Zhang, ``Fair abstractive summarization of diverse perspectives,'' in Proc. NAACL, 2024.
+\bibitem{hosking2024hiro} T. Hosking, H. Tang, and M. Lapata, ``Hierarchical indexing for retrieval-augmented opinion summarization,'' Trans. Assoc. Comput. Linguist., vol. 12, 2024.
+\bibitem{gao2023alce} T. Gao, H. Yen, J. Yu, and D. Chen, ``Enabling large language models to generate text with citations,'' in Proc. EMNLP, 2023.
+\bibitem{laban2022summac} P. Laban, T. Schnabel, P. N. Bennett, and M. A. Hearst, ``SummaC: Re-visiting NLI-based models for inconsistency detection in summarization,'' Trans. Assoc. Comput. Linguist., vol. 10, pp. 163-177, 2022.
+\bibitem{reimers2019sbert} N. Reimers and I. Gurevych, ``Sentence-BERT: Sentence embeddings using siamese BERT-networks,'' in Proc. EMNLP, 2019.
+\bibitem{angelidis2021space} S. Angelidis, R. K. Amplayo, Y. Suhara, X. Wang, and M. Lapata, ``Extractive opinion summarization in quantized transformer spaces,'' Trans. Assoc. Comput. Linguist., vol. 9, pp. 277-293, 2021.
+\bibitem{yelp} Yelp Inc., ``Yelp open dataset,'' \url{https://business.yelp.com/data/resources/open-dataset/}, accessed Oct. 2026.
+\bibitem{stelmakh2022asqa} I. Stelmakh, Y. Luan, B. Dhingra, and M.-W. Chang, ``ASQA: Factoid questions meet long-form answers,'' in Proc. EMNLP, 2022.
+\bibitem{xiao2023bge} S. Xiao, Z. Liu, P. Zhang, and N. Muennighoff, ``C-Pack: Packaged resources to advance general Chinese embedding,'' arXiv:2309.07597, 2023.
+\bibitem{qwen25} A. Yang et al., ``Qwen2.5 technical report,'' arXiv:2412.15115, 2024.
+\bibitem{lin2004rouge} C.-Y. Lin, ``ROUGE: A package for automatic evaluation of summaries,'' in Proc. ACL Workshop on Text Summarization Branches Out, 2004.
+\bibitem{holm1979} S. Holm, ``A simple sequentially rejective multiple test procedure,'' Scand. J. Statist., vol. 6, no. 2, pp. 65-70, 1979.
+\end{thebibliography}
+
+\end{document}
