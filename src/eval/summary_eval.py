@@ -11,11 +11,12 @@ from .selection_stats import bootstrap_ci, holm, paired_test
 
 NLI_MODEL = "cross-encoder/nli-deberta-v3-base"
 SENT_MODEL = "cardiffnlp/twitter-roberta-base-sentiment-latest"
-METHODS = ["Top-K", "MMR", "Proportional", "Random"]
-METRICS = ["cited", "bad_cite", "faithful", "contradicted", "cite_precision", "polarity_gap",
+METHODS = ["Top-K", "MMR", "Proportional", "Proportional K/k", "Random"]
+METRICS = ["cited", "bad_cite", "summac", "faithful", "contradicted", "cite_precision", "polarity_gap",
            "evidence_gap", "mentions_neg", "minority_lost", "rougeL", "words"]
 LABELS = {
-    "cited": "Has citation", "bad_cite": "Invalid citation", "faithful": "Faithful (NLI)",
+    "cited": "Has citation", "bad_cite": "Invalid citation", "summac": "NLI support score",
+    "faithful": "Supported sentences",
     "contradicted": "Contradicted", "cite_precision": "Citation precision",
     "polarity_gap": "Polarity gap to pool", "evidence_gap": "Polarity gap to evidence",
     "mentions_neg": "Mentions a complaint", "minority_lost": "Minority lost",
@@ -53,7 +54,7 @@ class NLI:
     def probs(self, pairs):
         if len(pairs) == 0:
             return np.zeros((0, 3))
-        logits = np.array(self.model.predict(pairs, batch_size=16, show_progress_bar=False))
+        logits = np.array(self.model.predict(pairs, batch_size=64, show_progress_bar=False))
         e = np.exp(logits - logits.max(axis=1, keepdims=True))
         return e / e.sum(axis=1, keepdims=True)
 
@@ -96,22 +97,35 @@ def evaluate(items, nli, senti, rouge):
         for cs in cites:
             all_cites += cs
 
+        # sentence level NLI like SummaC-ZS: every summary sentence against every sentence in the evidence
+        ev_sents = []
+        ev_doc = []
+        for d_i, d in enumerate(docs):
+            for e in split_sentences(d):
+                if len(e.split()) >= 3:
+                    ev_sents.append(e)
+                    ev_doc.append(d_i)
         pairs = []
         for h in clean:
-            for d in docs:
-                pairs.append((d, h))
-        P = nli.probs(pairs).reshape(len(clean), len(docs), 3)
+            for e in ev_sents:
+                pairs.append((e, h))
+        P = nli.probs(pairs).reshape(len(clean), len(ev_sents), 3)
         ent = P[:, :, nli.ent]
         con = P[:, :, nli.con]
-        supported = ent.max(axis=1) >= 0.5
+        best = ent.max(axis=1)
+        supported = best >= 0.5
         contradicted = (con.max(axis=1) >= 0.5) & ~supported
 
-        # sentence counts as correct cited if one of its cited reviews entails it
+        # a cited sentence is correct if some sentence in one of its cited reviews entails it
         prec = []
         for i in range(len(sents)):
             valid = [c for c in cites[i] if 1 <= c <= len(docs)]
             if len(valid) > 0:
-                prec.append(max(ent[i, c - 1] for c in valid) >= 0.5)
+                cols = [j for j in range(len(ev_sents)) if ev_doc[j] + 1 in valid]
+                if len(cols) > 0:
+                    prec.append(ent[i, cols].max() >= 0.5)
+                else:
+                    prec.append(False)
         cite_prec = np.mean(prec) if len(prec) > 0 else np.nan
 
         S = senti.scores(clean)
@@ -136,6 +150,7 @@ def evaluate(items, nli, senti, rouge):
             "n_sentences": len(sents), "words": len(strip_cites(out).split()),
             "cited": 1.0 if len(all_cites) > 0 else 0.0,
             "bad_cite": bad,
+            "summac": float(best.mean()),
             "faithful": float(supported.mean()),
             "contradicted": float(contradicted.mean()),
             "cite_precision": cite_prec,
@@ -186,7 +201,9 @@ def main():
     lines.append("# Summary level evaluation (" + data.get("model", tag) + ")")
     lines.append("")
     lines.append("%d hotel-aspect cases x %d methods. NLI: %s. Sentiment: %s. "
-                 "Mean with 95%% bootstrap CI over the cases." % (n_cases, df.method.nunique(), NLI_MODEL, SENT_MODEL))
+                 "NLI support score is the mean over the summary sentences of the highest entailment probability "
+                 "against any evidence sentence. Mean with 95%% bootstrap CI over the cases." % (
+                     n_cases, df.method.nunique(), NLI_MODEL, SENT_MODEL))
     lines.append("")
     lines.append("| Method | " + " | ".join(LABELS[m] for m in METRICS) + " |")
     lines.append("|---|" + "---|" * len(METRICS))
@@ -208,11 +225,16 @@ def main():
     for k in METRICS:
         piv = df.pivot_table(index=["hotel_id", "aspect"], columns="method", values=k, dropna=False)
         block = []
-        for b in ["Top-K", "MMR", "Random"]:
-            if piv[b].isna().all():
+        pairs = []
+        for a in ["Proportional K/k", "Proportional"]:
+            for b in ["Top-K", "MMR", "Random"]:
+                pairs.append([a, b])
+        pairs.append(["Proportional K/k", "Proportional"])
+        for a, b in pairs:
+            if piv[b].isna().all() or piv[a].isna().all():
                 continue
-            t = paired_test(piv["Proportional"].to_numpy(), piv[b].to_numpy())
-            t.update({"metric": k, "a": "Proportional", "b": b})
+            t = paired_test(piv[a].to_numpy(), piv[b].to_numpy())
+            t.update({"metric": k, "a": a, "b": b})
             block.append(t)
         if len(block) > 0:
             adj = holm(np.array([t["p"] for t in block]))
@@ -222,15 +244,15 @@ def main():
     pd.DataFrame(tests).to_csv(out + "/summary_paired_tests_" + tag + ".csv", index=False)
 
     lines.append("")
-    lines.append("## Proportional minus the other method (paired)")
+    lines.append("## Paired differences, a minus b (Holm over the tests of each metric)")
     lines.append("")
-    lines.append("| Metric | vs | Mean diff [95% CI] | Holm p |")
+    lines.append("| Metric | a vs b | Mean diff [95% CI] | Holm p |")
     lines.append("|---|---|---|---|")
     for t in tests:
         if t["n"] == 0:
             continue
-        lines.append("| %s | %s | %+.3f [%+.3f, %+.3f] | %.3g |" % (
-            LABELS[t["metric"]], t["b"], t["mean_diff"], t["ci_low"], t["ci_high"], t["p_holm"]))
+        lines.append("| %s | %s vs %s | %+.3f [%+.3f, %+.3f] | %.3g |" % (
+            LABELS[t["metric"]], t["a"], t["b"], t["mean_diff"], t["ci_low"], t["ci_high"], t["p_holm"]))
     with open(out + "/summary_report_" + tag + ".md", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     print("\n".join(lines))

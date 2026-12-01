@@ -8,7 +8,8 @@ from scipy.stats import friedmanchisquare
 
 from .selection_stats import bootstrap_ci, holm, paired_test
 
-METHODS = ["Top-K", "MMR", "Proportional"]
+METHODS = ["Top-K", "MMR", "Proportional K/k"]
+OURS = "Proportional K/k"
 
 
 def main():
@@ -40,14 +41,14 @@ def main():
             mean, lo, hi = bootstrap_ci(piv[m].to_numpy())
             print("  %-13s %5.2f  [%.2f, %.2f]" % (m, mean, lo, hi))
         if len(piv) >= 3:
-            p = friedmanchisquare(piv["Top-K"], piv["MMR"], piv["Proportional"]).pvalue
+            p = friedmanchisquare(piv["Top-K"], piv["MMR"], piv[OURS]).pvalue
             print("  Friedman p = %.3g" % p)
             tests = []
             for b in ["Top-K", "MMR"]:
-                tests.append(paired_test(piv["Proportional"].to_numpy(), piv[b].to_numpy()))
+                tests.append(paired_test(piv[OURS].to_numpy(), piv[b].to_numpy()))
             adj = holm(np.array([t["p"] for t in tests]))
             for b, t, pa in zip(["Top-K", "MMR"], tests, adj):
-                print("  Proportional - %s: %+.2f [%+.2f, %+.2f], Holm p = %.3g" % (
+                print("  Proportional K/k - %s: %+.2f [%+.2f, %+.2f], Holm p = %.3g" % (
                     b, t["mean_diff"], t["ci_low"], t["ci_high"], pa))
         print()
 

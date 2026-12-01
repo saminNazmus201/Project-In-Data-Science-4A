@@ -5,7 +5,7 @@ import os
 import random
 
 CANDIDATES_FILE = "data/space/processed/space_retrieved_reviews.json"
-METHODS = ["Top-K", "MMR", "Proportional"]
+METHODS = ["Top-K", "MMR", "Proportional K/k"]
 QUESTIONS = [
     ["representativeness", "Representative: does it reflect what most of the reviews says, in the right proportions?"],
     ["informativeness", "Informative: does it tell you something useful about the hotel?"],
